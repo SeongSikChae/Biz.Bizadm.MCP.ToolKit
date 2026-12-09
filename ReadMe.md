@@ -194,7 +194,7 @@ builder.Services.AddMcpServer()
 | 앰프 계산 | `Tools.AmpTools` | `WithTools<AmpTools>()` | 2 |
 | 오디오 레벨 환산 | `Tools.AudioLevelTools` | `WithTools<AudioLevelTools>()` | 4 |
 | 스피커 SPL 계산 | `Tools.SpeakerTools` | `WithTools<SpeakerTools>()` | 1 |
-| Windows 저장소 공간 | `Tools.StorageTools` | `WithTools<StorageTools>()` | 11 |
+| Windows 저장소 공간 | `Tools.StorageTools` | `WithTools<StorageTools>()` | 12 |
 | AgentResource 문서 | `Tools.AgentResource.*` 4개 | `WithAgentResourceTools(...)` | 21 |
 | Redmine | `Tools.Redmine.*`, `Tools.Redmine.V7.*` | `WithRedmineTools(...)` | V2_2: 27, V7_0: 61 |
 | Jenkins MCP 중계 | `Tools.Jenkins.JenkinsTools` | `WithJenkinsTools(...)` | 3 |
@@ -499,6 +499,19 @@ dBu를 전압(Vrms)으로 환산한다. 0dBu 기준은 Nominal(0.775V, 기본) �
 | `devDrive` | boolean |  |  | 개발 드라이브(DevDrive, ReFS) |
 | `confirm` | boolean |  | `false` | 포맷을 확인한다. true가 아니면 포맷하지 않고 오류를 반환한다 |
 | `timeoutSeconds` | integer |  | `300` | 저장소 job으로 진행될 때 완료를 기다리는 제한시간(초), 초과해도 job은 계속 진행된다 |
+
+#### `extend_partition`
+
+resize_virtual_disk로 로컬 Windows 저장소 공간 가상 디스크를 늘린 뒤, 늘어난 공간을 파티션에 반영할 때 쓴다. 파티션 1개를 Windows가 알려 주는 지원 최대 크기까지 늘린다(Resize-Partition). 늘릴 공간이 있는지는 따로 판단하지 않으며, 늘릴 수 없으면 Windows가 낸 오류를 반환한다. 대상은 가상 디스크 friendlyName 또는 uniqueId 중 하나와 partitionNumber로 지정한다. Windows가 아니면 오류를 반환한다.
+
+- 힌트: 쓰기 · 멱등
+- 반환: `ExtendPartitionResult` (structured content)
+
+| 파라미터 | 타입 | 필수 | 기본값 | 설명 |
+| --- | --- | --- | --- | --- |
+| `partitionNumber` | integer | ✓ |  | 파티션 번호(PartitionNumber), create_partition 결과의 partitionNumber |
+| `friendlyName` | string |  |  | 가상 디스크 이름(FriendlyName), uniqueId와 함께 쓰지 않는다 |
+| `uniqueId` | string |  |  | 가상 디스크 고유 ID(UniqueId), friendlyName과 함께 쓰지 않는다 |
 
 ### AgentResource 문서
 

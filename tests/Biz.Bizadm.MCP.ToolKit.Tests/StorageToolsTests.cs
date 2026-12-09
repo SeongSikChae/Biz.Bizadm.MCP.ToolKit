@@ -4,6 +4,7 @@ using Biz.Bizadm.MCP.ToolKit.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Management.Infrastructure;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace Biz.Bizadm.MCP.ToolKit.Tests;
@@ -564,6 +565,111 @@ public sealed class StorageToolsTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow(null, null)]
+    [DataRow(" ", "")]
+    [DataRow("a", "b")]
+    public void ExtendPartition_NotExactlyOneInput_Throws(string? friendlyName, string? uniqueId)
+    {
+        McpException ex = Assert.ThrowsExactly<McpException>(() => StorageTools.ExtendPartition(2, friendlyName, uniqueId));
+        Assert.AreEqual("Specify exactly one of friendlyName or uniqueId", ex.Message);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ExtendPartition_ZeroPartitionNumber_ThrowsBeforeLookup()
+    {
+        McpException ex = Assert.ThrowsExactly<McpException>(
+            () => StorageTools.ExtendPartition(0, friendlyName: Guid.NewGuid().ToString()));
+        Assert.AreEqual("partitionNumber must be greater than 0", ex.Message);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ExtendPartition_MultipleInputErrors_ThrowsOneOfThem()
+    {
+        McpException ex = Assert.ThrowsExactly<McpException>(() => StorageTools.ExtendPartition(0));
+        CollectionAssert.Contains(
+            new[] { "Specify exactly one of friendlyName or uniqueId", "partitionNumber must be greater than 0" },
+            ex.Message);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ExtendPartition_VirtualDiskNotFound_Throws()
+    {
+        string name = Guid.NewGuid().ToString();
+        McpException byName = Assert.ThrowsExactly<McpException>(() => StorageTools.ExtendPartition(2, friendlyName: name));
+        Assert.AreEqual($"Virtual disk not found: {name}", byName.Message);
+        McpException byId = Assert.ThrowsExactly<McpException>(() => StorageTools.ExtendPartition(2, uniqueId: name));
+        Assert.AreEqual($"Virtual disk not found: {name}", byId.Message);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ExtendPartition_PartitionNotFound_Throws()
+    {
+        VirtualDiskInfo? attached = StorageTools.ListStoragePools().StoragePools
+            .SelectMany(p => StorageTools.ListVirtualDisks(uniqueId: p.UniqueId).VirtualDisks)
+            .FirstOrDefault(d => d.DetachedReason == VirtualDiskDetachedReason.None);
+        if (attached is null)
+            Assert.Inconclusive("No attached virtual disk to look the partition up on");
+        McpException ex = Assert.ThrowsExactly<McpException>(
+            () => StorageTools.ExtendPartition(uint.MaxValue, uniqueId: attached.UniqueId));
+        StringAssert.StartsWith(ex.Message, "Partition 4294967295 not found on disk ");
+    }
+
+    [TestMethod]
+    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
+    public void ExtendPartition_NonWindows_Throws()
+    {
+        McpException ex = Assert.ThrowsExactly<McpException>(() => StorageTools.ExtendPartition(2, friendlyName: "Source"));
+        Assert.AreEqual("Storage pools are only supported on Windows", ex.Message);
+    }
+
+    [TestMethod]
+    public void ExtendPartition_HintsAndInputSchema_MatchContract()
+    {
+        McpServerTool tool = GetStorageTool("extend_partition");
+        ToolAnnotations annotations = tool.ProtocolTool.Annotations!;
+        Assert.AreEqual(false, annotations.ReadOnlyHint);
+        Assert.AreEqual(false, annotations.DestructiveHint);
+        Assert.AreEqual(true, annotations.IdempotentHint);
+        Assert.AreEqual(false, annotations.OpenWorldHint);
+
+        JsonElement schema = tool.ProtocolTool.InputSchema;
+        CollectionAssert.AreEquivalent(
+            new[] { "friendlyName", "uniqueId", "partitionNumber" },
+            schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToList());
+        CollectionAssert.AreEqual(
+            new[] { "partitionNumber" },
+            schema.GetProperty("required").EnumerateArray().Select(r => r.GetString()).ToList());
+    }
+
+    [TestMethod]
+    public void ExtendPartition_Description_MentionsResizeVirtualDisk()
+    {
+        StringAssert.Contains(GetStorageTool("extend_partition").ProtocolTool.Description, "resize_virtual_disk");
+    }
+
+    [TestMethod]
+    public void ExtendPartition_NullVolume_SerializesVolumeKeyAsNull()
+    {
+        JsonElement schema = GetStorageTool("extend_partition").ProtocolTool.OutputSchema!.Value;
+
+        PartitionInfo partition = new(16, 2, null, [], 16777216, 1593835520, null, null, false, false, false, false);
+        JsonElement json = JsonSerializer.SerializeToElement(
+            new ExtendPartitionResult(partition, null), McpJsonUtilities.DefaultOptions);
+
+        List<string> required = schema.GetProperty("required").EnumerateArray().Select(r => r.GetString()!).ToList();
+        CollectionAssert.Contains(required, "partition");
+        CollectionAssert.Contains(required, "volume");
+        foreach (string name in required)
+            Assert.IsTrue(json.TryGetProperty(name, out _), name);
+        Assert.AreEqual(JsonValueKind.Null, json.GetProperty("volume").ValueKind);
+    }
+
+    [TestMethod]
     public void WithTools_RegistersStorageTools()
     {
         ServiceCollection services = new();
@@ -581,6 +687,7 @@ public sealed class StorageToolsTests
         CollectionAssert.Contains(names, "initialize_disk");
         CollectionAssert.Contains(names, "create_partition");
         CollectionAssert.Contains(names, "format_volume");
+        CollectionAssert.Contains(names, "extend_partition");
     }
 
     [TestMethod]
@@ -751,6 +858,14 @@ public sealed class StorageToolsTests
         foreach (JsonElement required in poolSchema.GetProperty("required").EnumerateArray())
             Assert.IsTrue(json.TryGetProperty(required.GetString()!, out _), required.GetString());
         Assert.AreEqual(JsonValueKind.Null, json.GetProperty("logicalSectorSize").ValueKind);
+    }
+
+    private static McpServerTool GetStorageTool(string name)
+    {
+        ServiceCollection services = new();
+        services.AddMcpServer().WithTools<StorageTools>();
+        using ServiceProvider provider = services.BuildServiceProvider();
+        return provider.GetServices<McpServerTool>().Single(t => t.ProtocolTool.Name == name);
     }
 
     private static void AssertSamePool(StoragePoolInfo expected, StoragePoolInfo actual)

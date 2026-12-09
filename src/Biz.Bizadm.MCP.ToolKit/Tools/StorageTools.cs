@@ -573,6 +573,42 @@ public sealed class StorageTools
         });
     }
 
+    /// <summary>로컬 Windows 가상 디스크의 파티션 1개를 Windows가 알려 주는 지원 최대 크기까지 늘린다(Resize-Partition). 늘릴 공간이 있는지는 판단하지 않는다.</summary>
+    /// <param name="partitionNumber">파티션 번호</param>
+    /// <param name="friendlyName">가상 디스크 이름(대소문자 무시)</param>
+    /// <param name="uniqueId">가상 디스크 고유 ID(대소문자 무시)</param>
+    /// <returns>늘린 뒤의 파티션 정보와 그 파티션의 볼륨 정보(볼륨이 없으면 null)</returns>
+    /// <exception cref="McpException">Windows가 아니거나, 입력이 잘못되었거나, 가상 디스크·디스크·파티션이 없거나, Windows가 크기 변경을 거절했거나, CIM 호출에 실패했다.</exception>
+    [McpServerTool(Name = "extend_partition", UseStructuredContent = true,
+        ReadOnly = false, Idempotent = true, Destructive = false, OpenWorld = false)]
+    [Description("resize_virtual_disk로 로컬 Windows 저장소 공간 가상 디스크를 늘린 뒤, 늘어난 공간을 파티션에 반영할 때 쓴다. 파티션 1개를 Windows가 알려 주는 지원 최대 크기까지 늘린다(Resize-Partition). 늘릴 공간이 있는지는 따로 판단하지 않으며, 늘릴 수 없으면 Windows가 낸 오류를 반환한다. 대상은 가상 디스크 friendlyName 또는 uniqueId 중 하나와 partitionNumber로 지정한다. Windows가 아니면 오류를 반환한다.")]
+    public static ExtendPartitionResult ExtendPartition(
+        [Description("파티션 번호(PartitionNumber), create_partition 결과의 partitionNumber")] uint partitionNumber,
+        [Description("가상 디스크 이름(FriendlyName), uniqueId와 함께 쓰지 않는다")] string? friendlyName = null,
+        [Description("가상 디스크 고유 ID(UniqueId), friendlyName과 함께 쓰지 않는다")] string? uniqueId = null)
+    {
+        EnsureWindows();
+        EnsureExactlyOne(friendlyName, uniqueId);
+        if (partitionNumber == 0)
+            throw new McpException("partitionNumber must be greater than 0");
+        return WithVirtualDiskDisk(friendlyName, uniqueId, "extend a partition on", (session, disk) =>
+        {
+            using CimInstance partition = FindPartition(session, disk, partitionNumber);
+            using CimMethodParametersCollection sizeArgs = new();
+            CimMethodResult supported = Invoke(session, partition, "GetSupportedSize", sizeArgs, "extend a partition on",
+                0, CancellationToken.None, out _);
+            ulong maxSize = (ulong)supported.OutParameters["SizeMax"].Value;
+            using CimMethodParametersCollection resizeArgs = new();
+            resizeArgs.Add(InParam("Size", maxSize, CimType.UInt64));
+            Invoke(session, partition, "Resize", resizeArgs, "extend a partition on", 0, CancellationToken.None, out _);
+            using CimInstance refreshedPartition = session.GetInstance(StorageNamespace, partition);
+            using CimInstance? volume = TryFindVolume(session, refreshedPartition);
+            return new ExtendPartitionResult(
+                ToPartitionInfo(refreshedPartition.CimInstanceProperties),
+                volume is null ? null : ToVolumeInfo(volume.CimInstanceProperties));
+        });
+    }
+
     private static void AddFlag(CimMethodParametersCollection args, string name, bool? value)
     {
         if (value is { } v)
@@ -821,7 +857,12 @@ public sealed class StorageTools
             $"Partition {partitionNumber} not found on disk {disk.CimInstanceProperties["Number"].Value}");
     }
 
-    private static CimInstance FindVolume(CimSession session, CimInstance partition)
+    private static CimInstance FindVolume(CimSession session, CimInstance partition) =>
+        TryFindVolume(session, partition) ?? throw new McpException(
+            $"Partition {partition.CimInstanceProperties["PartitionNumber"].Value} on disk " +
+            $"{partition.CimInstanceProperties["DiskNumber"].Value} has no volume");
+
+    private static CimInstance? TryFindVolume(CimSession session, CimInstance partition)
     {
         CimInstance? found = null;
         foreach (CimInstance volume in session.EnumerateAssociatedInstances(StorageNamespace, partition,
@@ -832,9 +873,7 @@ public sealed class StorageTools
             else
                 volume.Dispose();
         }
-        return found ?? throw new McpException(
-            $"Partition {partition.CimInstanceProperties["PartitionNumber"].Value} on disk " +
-            $"{partition.CimInstanceProperties["DiskNumber"].Value} has no volume");
+        return found;
     }
 
     private static string GptTypeGuid(PartitionGptType type) => type switch
