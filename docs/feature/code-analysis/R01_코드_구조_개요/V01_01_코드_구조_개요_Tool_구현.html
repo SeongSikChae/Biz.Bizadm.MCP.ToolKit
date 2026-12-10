@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>V01_01 코드 구조 개요 Tool 구현</title>
+<style>
+  body { font-family: "Malgun Gothic", sans-serif; max-width: 960px; margin: 32px auto; padding: 0 16px; color: #1f2933; line-height: 1.6; }
+  h1 { font-size: 22px; margin-bottom: 12px; }
+  h2 { font-size: 16px; margin-top: 32px; border-bottom: 1px solid #d9dee4; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border: 1px solid #d9dee4; padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f5f7; white-space: nowrap; }
+  .pass { color: #0b7a3b; font-weight: 600; white-space: nowrap; }
+  .fail { color: #b42318; font-weight: 600; white-space: nowrap; }
+  .skip { color: #8a6100; font-weight: 600; white-space: nowrap; }
+  .summary { border: 1px solid #d9dee4; border-left: 6px solid #0b7a3b; background: #f7faf8; padding: 12px 16px; margin: 12px 0 20px; }
+  .summary.bad { border-left-color: #b42318; background: #fdf6f5; }
+  .summary.warn { border-left-color: #8a6100; background: #fdfaf2; }
+  .summary p { margin: 4px 0; }
+  .counts span { display: inline-block; margin-right: 16px; }
+  .meta { width: auto; font-size: 13px; color: #52606d; }
+  .meta th, .meta td { border: none; padding: 2px 12px 2px 0; background: none; }
+  details { border: 1px solid #d9dee4; border-radius: 4px; margin: 8px 0; padding: 0 12px; }
+  details[open] { padding-bottom: 8px; }
+  summary { cursor: pointer; padding: 8px 0; font-size: 14px; }
+  summary b { margin-right: 8px; }
+  details p, details li { font-size: 14px; }
+  figure { margin: 12px 0; }
+  figure img { max-width: 100%; border: 1px solid #d9dee4; }
+  figcaption { font-size: 13px; color: #52606d; }
+</style>
+</head>
+<body>
+
+<h1>V01_01 코드 구조 개요 Tool 구현</h1>
+
+<div class="summary">
+  <p><strong>수용 기준 25개가 모두 태스크의 검증 방법 표대로 통과했다. 빌드 경고·오류와 패키지 취약·deprecated는 없고 시험 실패도 없다. 다만 검증 경로는 단위 테스트이며 실제 MCP 호출이 아니다.</strong></p>
+  <p class="counts"><span class="pass">통과 25</span><span class="fail">미달 0</span><span class="skip">미확인 0</span></p>
+  <p>정해야 할 것: 아래 "정해야 할 것" 8건(문서가 정하지 않아 구현이 고른 동작 5건, 눈에 띄는 동작 3건). 이 가운데 8번은 사용자가 정했다.</p>
+</div>
+
+<table class="meta">
+  <tr><th>태스크</th><td>T01_01</td></tr>
+  <tr><th>확인한 날짜</th><td>2026-12-10</td></tr>
+  <tr><th>확인한 커밋</th><td>006dc0f + 작업 트리(코드 분석 구현과 문서가 아직 커밋되지 않음)</td></tr>
+  <tr><th>차수</th><td>1</td></tr>
+  <tr><th>검증 경로</th><td>단위 테스트(실제 MCP 호출 아님). 시험이 <code>AddMcpServer().WithCodeAnalysisTools(...)</code>로 만든 서버와 <code>CodeAnalysisTools</code>를 직접 불렀다. 배포된 Bizadm MCP 서버의 <code>mcp__Bizadm_MCP__code_*</code> 호출은 이 스펙의 수용 기준에 없어 하지 않았다(태스크 위험 6번).</td></tr>
+</table>
+
+<h2>판정</h2>
+<table>
+  <tr><th>ID</th><th>기준</th><th>결과</th><th>근거</th></tr>
+  <tr><td>R01-A1</td><td>서버 Tool 목록에 세 Tool이 있고 힌트가 <code>C01-I2</code>~<code>C01-I4</code> 값과 같다</td><td class="pass">통과</td><td><code>WithCodeAnalysisTools_RegistersThreeToolsWithSchemaAndHints</code> 통과. 이름 셋, 스키마 <code>properties</code>(<code>limit·name·path·root</code> / 빈 객체 / <code>path·root</code>), <code>required</code> 없음, 힌트 넷을 셋 모두에서 단언한다.</td></tr>
+  <tr><td>R01-A2</td><td>루트 옵션이 제약을 어기면 등록이 <code>C01-I1</code> 오류 표의 예외로 실패한다</td><td class="pass">통과</td><td><code>WithCodeAnalysisTools_InvalidRoots_Throws</code> 9행(<code>Roots</code> null·빈 목록·null 항목, <code>Name</code> null·빈 값·중복, <code>Path</code> null·빈 값·상대 경로)이 <code>ThrowsExactly&lt;ArgumentException&gt;</code>로 통과. <code>NullArguments_Throw</code>가 <code>builder</code>·<code>configure</code> null에서 <code>ArgumentNullException</code>을 단언한다.</td></tr>
+  <tr><td>R01-A3</td><td>루트마다 <code>name</code>·<code>description</code>만 있고 응답에 루트 <code>Path</code>가 없다</td><td class="pass">통과</td><td><code>ListRoots_ReturnsNameAndDescriptionOnly</code> 통과. 항목 키가 정확히 <code>name</code>·<code>description</code>, <code>second</code>의 <code>description</code>은 JSON null, 응답에 <code>secret-root-xyz</code>와 <code>Path</code> 전체(JSON 이스케이프 형태 포함)가 없다.</td></tr>
+  <tr><td>R01-A4</td><td>개요의 선언 부모·자식 구조와 순서가 같은 글의 구문 트리와 같다</td><td class="pass">통과</td><td><code>Outline_MatchesSyntaxTreeStructure</code> 통과. F1·F2에서 (깊이, <code>kind</code>, 시작 줄) 목록이 트리에서 구한 것과 순서까지 같고, 최상위는 각각 <code>NamespaceDeclaration</code>·<code>FileScopedNamespaceDeclaration</code> 하나다.</td></tr>
+  <tr><td>R01-A5</td><td><code>lines</code>·<code>parseErrors</code>가 트리 값과 같고 깨진 파일은 1 이상이다</td><td class="pass">통과</td><td><code>Outline_LinesAndParseErrors_MatchTree</code>(F1이 42·0), <code>Outline_SyntaxErrorFile_ReportsParseErrors</code>(<code>class A { void M( { }</code>가 1 이상) 통과.</td></tr>
+  <tr><td>R01-A6</td><td>세 인코딩으로 저장한 같은 내용의 개요가 <code>path</code>를 빼고 같다</td><td class="pass">통과</td><td><code>Outline_SameForThreeEncodings</code> 통과. BOM 없는 UTF-8·BOM 있는 UTF-8·BOM 있는 UTF-16 LE 개요가 <code>JsonNode.DeepEquals</code>로 같고 <code>class</code> 항목 <code>name</code>이 <code>가나</code>다.</td></tr>
+  <tr><td>R01-A7</td><td>저장소 대상 파일마다 개요의 선언 수가 트리의 선언 노드 수와 같다</td><td class="pass">통과</td><td><code>Outline_DeclarationCountMatchesTree_ForEveryRepositoryFile</code>이 <code>Assert.Inconclusive</code> 없이 실제로 돌아 통과(건너뜀 0, 2.5초). 저장소 루트(<code>slnx</code>)를 찾아 <code>bin</code>·<code>obj</code> 밖 <code>.cs</code>(지금 201개, <code>find</code>로 센 값)를 모두 비교했고 어긋난 파일이 없다.</td></tr>
+  <tr><td>R01-A8</td><td><code>private</code>·접근 한정자 없는 멤버가 개요에 나온다</td><td class="pass">통과</td><td><code>Outline_IncludesPrivateAndImplicitPrivateMembers</code> 통과. <code>Alpha</code>의 <code>members</code>에 <code>_field</code>·<code>implicitPrivate</code>가 있다.</td></tr>
+  <tr><td>R01-A9</td><td><code>kind</code>·<code>line</code>·<code>endLine</code>과 (연산자·변환 연산자·인덱서·소멸자를 뺀) <code>name</code>이 Roslyn 값과 같다</td><td class="pass">통과</td><td><code>Outline_KindNameAndLines_MatchRoslyn</code> 통과. F1 기대 28줄(깊이 포함)과 F2의 <code>FS.Sub</code> 1-3·<code>K</code> 3-3을 모두 단언하고, 네 종류만 <code>name</code> 값을 보지 않고 null이 아님만 본다. 나온 <code>kind</code>가 22가지임을 <code>HasCount(22)</code>로 확인한다.</td></tr>
+  <tr><td>R01-A10</td><td>문서 주석 줄은 범위에 들지 않고 특성 줄은 든다</td><td class="pass">통과</td><td><code>Outline_StartLineIncludesAttributesNotDocComment</code> 통과. <code>Alpha</code>가 5-27, 문서 주석 파일의 <code>M</code>이 4-4다.</td></tr>
+  <tr><td>R01-A11</td><td><code>signature</code>가 끝 기준 여섯 종류마다 정의대로 잘리고 특성 목록이 없다</td><td class="pass">통과</td><td><code>Outline_Signature_CutsAtEndCriteria</code>의 <code>[DataRow]</code> 27행(표 25행 중 열거형 멤버 행이 <code>A = 1</code>·<code>B</code> 둘로 나뉨)이 기대표와 정확히 같고 <code>[Obsolete</code>가 없으며 <code>parseErrors</code>가 0이다. 여섯 종류가 모두 들어 있다.</td></tr>
+  <tr><td>R01-A12</td><td>매개변수 특성이 남고 줄바꿈·공백이 한 칸이 된다</td><td class="pass">통과</td><td><code>Outline_Signature_KeepsParameterAttributesAndCollapsesWhitespace</code> 통과. <code>public void M( [FromBody] string a, int b = 3)</code>와 정확히 같다.</td></tr>
+  <tr><td>R01-A13</td><td>꺼진 <code>#if</code> 구간은 <code>inactiveLines</code>로, <code>#else</code> 쪽 선언만 개요에 있다</td><td class="pass">통과</td><td><code>Outline_DisabledIfBranch_ReportedInInactiveLines</code> 통과. <code>K</code>의 <code>members</code>가 <code>OnlyRelease</code> 하나뿐이고 <code>inactiveLines</code>가 <code>{line 4, endLine 5}</code> 하나다.</td></tr>
+  <tr><td>R01-A14</td><td>같은 이름은 두 파일 모두, 대소문자만 다르거나 일부만 같은 이름은 안 나온다</td><td class="pass">통과</td><td><code>Find_SameNameInTwoFiles_ExactMatchOnly</code> 통과. <code>total</code> 2, <code>path</code>가 <code>a.cs</code>·<code>sub/b.cs</code>뿐이다.</td></tr>
+  <tr><td>R01-A15</td><td>찾은 항목이 개요 항목과 같고 <code>container</code>가 바깥 이름을 <code>.</code>로 이은 것이다</td><td class="pass">통과</td><td><code>Find_ItemsMatchOutlineAndContainerIsOuterNames</code> 통과. 3개 항목의 다섯 필드가 같은 파일 개요(같은 <code>line</code>·<code>kind</code>)와 같고 <code>members</code>가 없다. <code>container</code>는 <code>Nest.cs</code>가 <code>N1.N2.Outer.Inner</code>·<code>N1.N2.Outer</code>, <code>Top.cs</code>가 빈 문자열이다. 시험은 두 값이 둘 다 나오는지만 보고 어느 항목이 어느 값인지는 짝지어 보지 않는다(표도 짝을 요구하지 않는다).</td></tr>
+  <tr><td>R01-A16</td><td><code>path</code>가 폴더·파일·생략에 따라 범위를 고른다</td><td class="pass">통과</td><td><code>Find_PathSelectsScope</code>(생략·<code>""</code> 5, <code>sub</code> 3, <code>sub/b.cs</code> 1, <code>other</code> 1, <code>.CS</code> 확장자 포함)와 <code>Find_IncludesHiddenAndDotPrefixedEntries</code>(Windows에서 6개, 숨김·시스템 속성 폴더·파일 포함) 통과.</td></tr>
+  <tr><td>R01-A17</td><td>어느 깊이든 <code>bin</code>·<code>obj</code> 아래 선언은 나오지 않는다</td><td class="pass">통과</td><td><code>Find_SkipsBinAndObjAtAnyDepth</code> 통과. <code>path</code> 생략이 5, <code>sub</code>가 3이고 <code>path</code> 조각에 <code>bin</code>·<code>obj</code>가 없다.</td></tr>
+  <tr><td>R01-A18</td><td>크기 상한을 넘는 파일은 오류 없이 빠지고 나머지 결과가 나온다</td><td class="pass">통과</td><td><code>Find_FileOverSizeLimit_IsSkippedWithoutError</code> 통과(1.0초). 생략은 <code>total</code> 2(<code>edge.cs</code>·<code>ok.cs</code>), <code>path=big.cs</code>는 <code>total</code> 0·빈 <code>items</code>이고 5,242,880바이트 파일은 포함된다.</td></tr>
+  <tr><td>R01-A19</td><td><code>limit</code>보다 많으면 <code>limit</code>개·<code>total</code> 전체·<code>truncated</code> true, 이하면 같고 false</td><td class="pass">통과</td><td><code>Find_LimitAndTruncated</code> 3행(10→10/30/true, 30→30/30/false, 100→30/30/false) 통과.</td></tr>
+  <tr><td>R01-A20</td><td><code>limit</code> 생략·1 미만·100 초과가 맞춘 값이 된다</td><td class="pass">통과</td><td><code>Find_LimitIsClamped</code> 7행(생략·0·-5·1·100·101·1000 → 25·1·1·1·100·100·100)이 <code>total</code> 150·<code>truncated</code> true와 함께 통과.</td></tr>
+  <tr><td>R01-A21</td><td>50,000자를 넘는 찾기는 50,000자 이하로 잘리고 항목 하나를 더 넣으면 넘는다</td><td class="pass">통과</td><td><code>Find_ResponseOver50000Chars_TruncatesAtLimit</code> 통과. 응답 <code>Length</code> ≤ 50,000, <code>total</code> 120, <code>truncated</code> true, <code>items</code> 100 미만, <code>Length + 1 + 마지막 항목 길이</code> &gt; 50,000을 단언한다.</td></tr>
+  <tr><td>R01-A22</td><td>크기 상한 초과 파일과 응답이 50,000자를 넘는 파일은 <code>code_outline</code>이 오류로 거부한다</td><td class="pass">통과</td><td><code>Outline_OverFileSizeLimit_Throws</code>(<code>big.cs</code>가 <code>McpException</code>, 메시지에 <code>big.cs</code>·<code>5242880</code>, <code>edge.cs</code>는 성공)와 <code>Outline_OverResponseLimit_Throws</code>(<code>huge.cs</code>, 메시지에 <code>huge.cs</code>·<code>50000</code>) 통과.</td></tr>
+  <tr><td>R01-A23</td><td><code>root</code>·<code>path</code>·<code>name</code> 오류 조건마다 <code>McpException</code>과 표의 메시지 내용</td><td class="pass">통과</td><td><code>ToolFailsWithMcpExceptionAndExpectedMessage</code>의 <code>[DynamicData]</code> 행 전부 통과. 표의 (1)~(10)이 모두 들어 있고 <code>ThrowsExactly&lt;McpException&gt;</code>와 "든 것" 문자열 포함을 단언한다.</td></tr>
+  <tr><td>R01-A24</td><td>전처리 지시문이 없는 파일의 응답에 <code>inactiveLines</code> 키가 없다</td><td class="pass">통과</td><td><code>Outline_NoDirectives_OmitsInactiveLinesKey</code> 통과. 최상위 키가 <code>path·lines·parseErrors·declarations</code> 순서뿐이다.</td></tr>
+  <tr><td>R01-A25</td><td><code>code_outline</code> 설명에 작은 파일은 <code>Read</code>로 바로 읽으라는 안내가 있다</td><td class="pass">통과</td><td><code>CodeOutline_Description_TellsToReadSmallFilesDirectly</code> 통과. 등록한 서버의 <code>ProtocolTool.Description</code>에 <code>작은 파일</code>과 <code>Read</code>가 모두 있다.</td></tr>
+</table>
+
+<h2>정해야 할 것</h2>
+<p>아래 1~5는 태스크 위험 1번이 "승인된 문서만으로는 결과가 하나로 정해지지 않는다"고 한 항목이고, 구현이 고른 동작을 코드에서 직접 읽어 적었다. 6~8은 문서가 정하지 않았는데 코드를 읽다 눈에 띈 동작이다. 어느 것도 시험하지 않았고 수용 기준에도 없다. 다른 쪽이 좋으면 사용자가 알려 주면 된다.</p>
+<ul>
+  <li><b>1. 식 본문 속성·인덱서의 <code>signature</code></b>: 식 본문 앞(<code>=&gt;</code> 직전)에서 끊어 <code>public int P</code>가 된다(<code>CSharpSyntaxReader.Boundaries</code>가 속성·인덱서의 <code>ExpressionBody</code> 시작을 끝 기준에 넣는다). 세미콜론 앞에서 끊어 <code>public int P =&gt; x</code>로 하는 쪽을 고르지 않았다.</li>
+  <li><b>2. 등록한 루트 폴더가 실제로 없을 때</b>: <code>code_find_declarations</code>를 <code>path</code> 없이 부르면 <code>McpException</code>(<code>The folder of code root '&lt;이름&gt;' was not found.</code>)이다. <code>path</code>를 주면 <code>Path was not found: &lt;경로&gt;</code>, <code>code_outline</code>은 <code>File was not found: &lt;경로&gt;</code>다. 빈 결과(<code>total</code> 0)로 돌려주는 쪽을 고르지 않았다.</li>
+  <li><b>3. <code>bin</code>·<code>obj</code>와 <code>path</code></b>: 훑는 도중 만나는 하위 폴더 중 이름이 <code>bin</code>·<code>obj</code>인 것만 건너뛰고 이름 비교는 대소문자를 무시한다(<code>OrdinalIgnoreCase</code>). <code>path</code>가 <code>bin</code>·<code>obj</code> 폴더 자체이거나 그 안의 폴더·파일이면 건너뛰지 않고 그대로 훑거나 읽는다(<code>code_outline</code>도 그 안의 파일을 읽는다).</li>
+  <li><b>4. 연산자·변환 연산자·인덱서·소멸자의 <code>name</code></b>: 연산자는 <code>operator +</code>, 변환 연산자는 <code>operator int</code>(<code>operator </code> 뒤에 변환 대상 형식 원문), 인덱서는 <code>this</code>, 소멸자는 클래스 이름이다.</li>
+  <li><b>5. 권한이 없거나 잠긴 파일·폴더</b>: <code>code_find_declarations</code>는 폴더 나열이 접근할 수 없는 항목을 건너뛰고(<code>EnumerationOptions</code> 기본값), 읽다가 <code>IOException</code>·<code>UnauthorizedAccessException</code>이 나는 파일도 조용히 건너뛴다. <code>code_outline</code>은 <code>McpException</code>(<code>File could not be read: &lt;경로&gt;: …</code>)이다.</li>
+  <li><b>6. 이름이 빈 확장 블록 안 선언의 <code>container</code></b>: 이름이 빈 문자열인 <code>extension(...)</code> 블록도 바깥 이름에 들어가 <code>Ext.</code>처럼 끝에 점이 붙는다(<code>CodeAnalysisTools.Collect</code>가 <code>name</code>을 그대로 <code>.</code>로 잇는다). 빈 이름을 건너뛰어 <code>Ext</code>로 하는 쪽을 고르지 않았다.</li>
+  <li><b>7. <code>code_find_declarations</code> 결과의 순서</b>: 폴더마다 대상 파일을 서수 순(대소문자 구분)으로 먼저, 그다음 하위 폴더를 서수 순으로 깊이 우선으로 훑고, 한 파일 안은 소스 순서다. 잘릴 때 남는 것은 이 순서의 앞쪽이다(스펙은 순서를 정하지 않았다).</li>
+  <li><b>8. 폴더 순환(정해짐)</b>: 폴더 나열이 숨김·시스템 속성뿐 아니라 심볼릭 링크·정션 폴더도 건너뛰지 않고 따라가며 순환을 막는 장치가 없다(<code>ListingOptions.AttributesToSkip = 0</code>, <code>Walk</code> 재귀). 코드를 읽어 안 것이며 시험하지 않았다. 구현 후 검토 1회차 뒤 사용자가 "A: 범위 밖을 넓힘(코드는 그대로)"으로 정해, <code>code_find_declarations</code>가 폴더를 훑다 만나는 링크·정션 폴더(가리키는 곳이 루트 안이든 밖이든, 따라가면 순환하든)와 그때 실패하는지·예외 종류는 <code>R01</code> "범위 밖"의 결과를 정하지 않는 입력이 되었다(<code>D01_01</code>). 코드는 바뀌지 않았다.</li>
+</ul>
+
+<h2>자세히</h2>
+<details>
+  <summary><b>절차 B</b> 빌드(경고 0·오류 0)</summary>
+  <p><code>dotnet build Biz.Bizadm.MCP.ToolKit.slnx</code>와 <code>dotnet build Biz.Bizadm.MCP.ToolKit.slnx --no-incremental</code>을 각각 저장소 루트에서 실행했다. 둘 다 <code>경고 0개</code>, <code>오류 0개</code>다.</p>
+</details>
+<details>
+  <summary><b>절차 P</b> 패키지 취약·deprecated</summary>
+  <p><code>dotnet list src/Biz.Bizadm.MCP.ToolKit/Biz.Bizadm.MCP.ToolKit.csproj package --include-transitive --vulnerable</code>는 "취약한 패키지가 없습니다", <code>--deprecated</code>는 "사용되지 않는 패키지가 없습니다"를 냈다.</p>
+</details>
+<details>
+  <summary><b>절차 U</b> 코드분석 시험</summary>
+  <p><code>dotnet test tests/Biz.Bizadm.MCP.ToolKit.Tests/Biz.Bizadm.MCP.ToolKit.Tests.csproj --filter "FullyQualifiedName~Biz.Bizadm.MCP.ToolKit.Tests.CodeAnalysis"</code>가 <code>통과 109, 건너뜀 0, 실패 0, 전체 109</code>를 냈다. 건너뜀이 0이므로 <code>R01-A7</code>의 <code>Assert.Inconclusive</code> 경로를 타지 않았다. 결과 파일에서 109개가 모두 <code>Passed</code>다.</p>
+</details>
+<details>
+  <summary><b>전체 시험</b></summary>
+  <p><code>dotnet test tests/Biz.Bizadm.MCP.ToolKit.Tests/Biz.Bizadm.MCP.ToolKit.Tests.csproj --no-build</code>가 <code>통과 1011, 건너뜀 12, 실패 0, 전체 1023</code>을 냈다. 건너뜀 12개는 이 태스크 밖의 비Windows 저장소 시험(<code>CreatePartition_NonWindows_Throws</code> 등)이다. 구현 전 기준 <code>통과 902, 건너뜀 12</code>보다 통과가 109개 늘었고 건너뜀 수는 같다.</p>
+</details>
+<details>
+  <summary><b>시험이 표보다 약한지 대조한 결과</b></summary>
+  <p>시험 코드를 읽어 태스크 검증 방법 표의 "기대 결과"와 1:1로 맞춰 보았다. 표보다 약하게 단언하는 곳은 없었다. 표가 정하지 않은 점만 적는다. (1) <code>R01-A15</code>는 <code>container</code> 두 값이 모두 나오는지만 보고 어느 항목이 어느 값인지는 짝지어 보지 않는다(표도 짝을 요구하지 않는다). (2) <code>R01-A22</code> 시험은 상한 표기를 <code>5242880</code>·<code>50000</code> 한 형태로만 찾아 표가 허용한 여러 형태보다 좁다. 구현이 그 형태를 쓰므로 통과하고, 메시지 표기를 바꾸면 이 시험이 먼저 깨진다. <code>R01-A23</code> 시험은 표가 허용한 형태 목록 가운데 하나를 포함하면 통과로 본다.</p>
+</details>
+
+<h2>측정</h2>
+<table>
+  <tr><th>실행</th><th>걸린 시간</th><th>결과</th></tr>
+  <tr><td>절차 B 빌드(<code>--no-incremental</code>)</td><td>3.3초</td><td>경고 0, 오류 0</td></tr>
+  <tr><td>절차 U 코드분석 시험(빌드 포함)</td><td>11.1초(시험 2초)</td><td>통과 109, 실패 0</td></tr>
+  <tr><td>전체 시험(<code>--no-build</code>)</td><td>8.6초(시험 5초)</td><td>통과 1011, 건너뜀 12, 실패 0</td></tr>
+  <tr><td>가장 오래 걸린 코드분석 시험</td><td>2.5초</td><td><code>R01-A7</code> 저장소 전체 비교. 큰 파일 시험(<code>R01-A18</code>)은 1.0초, 나머지는 1초 미만이라 태스크 위험 5번의 "수 초 이상" 기준에 걸리는 시험이 없다.</td></tr>
+</table>
+
+<h2>확인하지 못한 것</h2>
+<ul>
+  <li>수용 기준은 모두 확인했다. 다음은 수용 기준 밖이라 시험하지 않았다: 한 항목만으로 50,000자를 넘을 때 <code>items</code>가 빈 배열이 되는 것(태스크 위험 2번, 코드는 <code>count == 0</code>에서 빈 <code>items</code>를 돌려준다), 폴더 순환(위 8번), 취소 토큰이 일으키는 <code>OperationCanceledException</code>.</li>
+  <li>실제 MCP 서버(<code>mcp__Bizadm_MCP__code_*</code>) 호출은 하지 않았다(태스크 위험 6번). 이 보고서는 단위 테스트 결과다.</li>
+  <li>Windows가 아닌 OS에서의 동작(숨김·시스템 속성 시험은 Windows에서만 속성을 준다)과 <code>Microsoft.CodeAnalysis.CSharp</code> 패키지 크기(위험 4번)는 확인하지 않았다.</li>
+</ul>
+
+<h2>환경과 남긴 것</h2>
+<details>
+  <summary>확인한 환경, 끝난 뒤의 상태</summary>
+  <ul>
+    <li>Windows 11, .NET SDK 11.0.100, <code>net10.0</code>, PowerShell에서 <code>dotnet</code> 직접 실행. 구현 담당이 만든 코드와 시험을 고치지 않았다.</li>
+    <li>시험은 <code>Path.GetTempPath()</code> 아래 GUID 폴더에 임시 루트를 만들고 끝나면 지운다. 시험 결과 파일(<code>.trx</code>)은 작업 스크래치 폴더에만 두었고 저장소에는 남기지 않았다.</li>
+    <li>빌드 산출물(<code>bin</code>·<code>obj</code>)만 갱신되었다.</li>
+  </ul>
+</details>
+
+<h2>앞 차수</h2>
+<ul>
+  <li>없음</li>
+</ul>
+
+</body>
+</html>

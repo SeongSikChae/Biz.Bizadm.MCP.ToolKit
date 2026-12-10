@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <PackageReference Include="FluentFTP" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Microsoft.Management.Infrastructure" />
     <PackageReference Include="ModelContextProtocol" />
     <PackageReference Include="NuGet.Versioning" />
