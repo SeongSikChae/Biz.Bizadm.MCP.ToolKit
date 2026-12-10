@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="FluentFTP" />
     <PackageReference Include="Microsoft.Management.Infrastructure" />
     <PackageReference Include="ModelContextProtocol" />
     <PackageReference Include="NuGet.Versioning" />

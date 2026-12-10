@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>V01_01 FTP Tool 구현</title>
+<style>
+  body { font-family: "Malgun Gothic", sans-serif; max-width: 960px; margin: 32px auto; padding: 0 16px; color: #1f2933; line-height: 1.6; }
+  h1 { font-size: 22px; margin-bottom: 12px; }
+  h2 { font-size: 16px; margin-top: 32px; border-bottom: 1px solid #d9dee4; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border: 1px solid #d9dee4; padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f5f7; white-space: nowrap; }
+  .pass { color: #0b7a3b; font-weight: 600; white-space: nowrap; }
+  .fail { color: #b42318; font-weight: 600; white-space: nowrap; }
+  .skip { color: #8a6100; font-weight: 600; white-space: nowrap; }
+  .summary { border: 1px solid #d9dee4; border-left: 6px solid #0b7a3b; background: #f7faf8; padding: 12px 16px; margin: 12px 0 20px; }
+  .summary.bad { border-left-color: #b42318; background: #fdf6f5; }
+  .summary.warn { border-left-color: #8a6100; background: #fdfaf2; }
+  .summary p { margin: 4px 0; }
+  .counts span { display: inline-block; margin-right: 16px; }
+  .meta { width: auto; font-size: 13px; color: #52606d; }
+  .meta th, .meta td { border: none; padding: 2px 12px 2px 0; background: none; }
+  details { border: 1px solid #d9dee4; border-radius: 4px; margin: 8px 0; padding: 0 12px; }
+  details[open] { padding-bottom: 8px; }
+  summary { cursor: pointer; padding: 8px 0; font-size: 14px; }
+  summary b { margin-right: 8px; }
+  details p, details li { font-size: 14px; }
+  figure { margin: 12px 0; }
+  figure img { max-width: 100%; border: 1px solid #d9dee4; }
+  figcaption { font-size: 13px; color: #52606d; }
+</style>
+</head>
+<body>
+
+<h1>V01_01 FTP Tool 구현</h1>
+
+<div class="summary warn">
+  <p><strong>실제 FTP 서버로 한 실제 MCP 호출 증거를 더해 판정했다. 이전 차수에 통과였던 31개는 그대로이고, 실제 서버 행이 있어 미확인이던 18개 중 3개(<code>R01-A11</code>, <code>R01-A17</code>, <code>R01-A25</code>)가 통과로 바뀌었다. 나머지 15개는 서버 명령·접속 기록이나 필요한 종류의 서버가 없어 표가 적은 방법대로 할 수 없어서 미확인으로 남는다. 미달은 없다.</strong></p>
+  <p class="counts"><span class="pass">통과 34</span><span class="fail">미달 0</span><span class="skip">미확인 15</span></p>
+  <p>정해야 할 것: 아래 "정해야 할 것" 3건</p>
+</div>
+
+<table class="meta">
+  <tr><th>태스크</th><td>T01_01</td></tr>
+  <tr><th>확인한 날짜</th><td>2026-12-10</td></tr>
+  <tr><th>확인한 커밋</th><td>49281bd + 작업 트리(FTP 구현이 아직 커밋되지 않음)</td></tr>
+  <tr><th>차수</th><td>3</td></tr>
+  <tr><th>검증 경로</th><td>단위 시험·README 검색(직접 실행)과 실제 MCP 호출(<code>mcp__Bizadm_MCP__ftp_*</code>). 실제 서버 호스트·계정은 적지 않고 인스턴스 이름 <code>InspienFileServer</code>와 "실제 FTP 서버"로만 부른다.</td></tr>
+</table>
+
+<h2>판정</h2>
+<table>
+  <tr><th>ID</th><th>기준</th><th>결과</th><th>근거</th></tr>
+
+  <tr><td>R01-A3</td><td><code>Port</code>를 생략하면 21번 포트로 접속한다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>CreateClient_PortOmitted_Uses21</code>, <code>client.Port</code>=21). 실제 서버 부분: <code>Port</code>를 생략한 실제 인스턴스의 <code>ftp_list_instances</code>가 <code>port</code> 21을 돌려주고 그 인스턴스로 목록이 성공했지만, 표가 요구한 서버 접속 기록(21번 포트 접속)을 보지 못했다.</td></tr>
+  <tr><td>R01-A9</td><td>호출마다 새로 접속하고 끝나면 닫는다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>EachCall_ConnectsAndDisposesOnce</code>). 실제 서버 부분: 호출을 여러 번 해 모두 성공했지만, 표가 요구한 제어 연결 2개와 첫 연결 종료는 서버 접속 기록이 없어 확인하지 못했다.</td></tr>
+  <tr><td>R01-A10</td><td>데이터 연결 명령이 <code>EPSV</code>·<code>PASV</code>뿐이다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>CreateClient_UsesPassiveOnly</code>, <code>AutoPassive</code>). 실제 서버 부분: 올리기·목록·내려받기가 모두 성공했지만, 표가 요구한 서버 명령 기록(<code>PORT</code>·<code>EPRT</code> 없음)을 보지 못했다.</td></tr>
+  <tr><td>R01-A15</td><td>목록이 서버 항목(<code>.</code>·<code>..</code> 제외)과 순서·필드가 같고 <code>LIST -a</code>를 보내지 않는다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>ListDirectory_MapsServerItemsInOrder</code>, <code>ListDirectory_RemotePathOmitted_ListsWorkingDirectory</code>). 실제 서버 부분: <code>remotePath</code> 생략과 지정 목록이 성공해 항목의 <code>path</code>(전체 경로)·<code>type</code>·<code>size</code>가 나왔지만, 표가 요구한 서버 명령 기록(<code>LIST</code>에 <code>-a</code> 없음)과 서버 쪽 실제 목록(다른 도구)이 없고, 시험 폴더의 파일 2개·폴더 1개 사전 조건도 갖추지 않았다.</td></tr>
+  <tr><td>R01-A16</td><td><code>modified</code>가 서버가 준 시각과 같고 시간대 오프셋이 없다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>ListDirectory_Modified</code>). 실제 서버 부분: 결과의 <code>modified</code>가 <code>yyyy-MM-ddTHH:mm:ss</code>이고 오프셋이 없으며, 서버의 <code>LIST</code> 시각은 UTC로 보였다(한국 시각 09시대에 올린 파일이 00시대). 표가 요구한 서버 쪽 목록 시각과 직접 견주지 못했다.</td></tr>
+  <tr><td>R01-A27</td><td><code>NameEncoding</code>을 지정하면 서버 FEAT와 상관없이 그 인코딩으로 경로를 보내고 이름을 읽는다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>CreateClient_NameEncoding_SetsClientEncoding</code> Cp949 949, Utf8 65001). 실제 서버 부분: <code>Cp949</code> 행은 FEAT에 UTF8을 알리는 서버와 CP949 이름 서버가 없어 하지 못했다. 이 서버는 FEAT로 UTF8을 알리지 않고, <code>Utf8</code>를 지정하자 한글 이름 올리기·목록·내려받기가 성공했다. 같은 설정으로 올리고 읽은 것이라 서버에 UTF-8로 저장됐는지는 다른 FTP 클라이언트로 대조하지 못했고, 서버가 받은 경로 바이트 기록도 없다.</td></tr>
+  <tr><td>R01-A28</td><td><code>NameEncoding</code>을 지정하지 않으면 FEAT에 UTF8이 있을 때 UTF-8, 없을 때 ASCII로 다룬다</td><td class="skip">미확인</td><td>단위 부분 통과(기본 인코딩 20127 행, <code>UnencodableRemotePath_FailsBeforePathCommand</code>, <code>UnencodableRemotePath_AsciiPathPassesAsciiSession</code>). 실제 서버 부분: <code>NameEncoding</code>을 비운 인스턴스로 이 서버(FEAT에 UTF8 없음)에 한글 경로를 올리면 <code>remotePath cannot be encoded in ASCII.</code>로 실패했고 서버에 올라가지 않았다. ASCII 이름 파일 올리기는 성공했다. 표의 앞 행(FEAT에 UTF8을 알리는 서버, 경로 바이트)은 그런 서버와 서버 명령 기록이 없어 하지 못했다.</td></tr>
+  <tr><td>R01-A29</td><td>접속의 인코딩으로 나타낼 수 없는 경로는 서버에 보내지 않고 <code>remotePath</code> 오류가 난다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>UnencodableRemotePath_FailsBeforePathCommand</code> 6행, <code>UnencodableRemotePath_NamesTheSessionEncoding</code> 2행). 실제 서버 부분: 올리기 한 가지가 <code>remotePath cannot be encoded in ASCII.</code>로 실패했다. 표가 요구한 목록·내려받기 호출과 서버 명령 기록(그 경로를 담은 명령 없음)은 하지 못했다.</td></tr>
+  <tr><td>R01-A30</td><td>디코딩할 수 없는 이름이 대체 문자로 바뀐 이름으로 돌아온다</td><td class="skip">미확인</td><td>이 기준은 단위 시험 행이 없고 실제 서버 행만 있다(<code>D01_07</code>). 접속의 인코딩으로 디코딩할 수 없는 바이트의 이름을 가진 파일이 있는 서버가 없다.</td></tr>
+  <tr><td>R01-A32</td><td>서버 거부·연결 실패·시간 초과가 공통 FTP 오류 형식이고 요약에 응답 또는 예외 메시지가 있다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>ServerReplyAndTransportFailures_UseCommonFormat</code> 4행). 실제 서버 부분: 없는 원격 파일 내려받기가 <code>FTP '&lt;인스턴스&gt;' download &lt;경로&gt; failed: 550 ...</code>, 잘못된 비밀번호로 목록이 <code>FTP '&lt;인스턴스&gt;' list failed: 530 Login incorrect.</code>(응답 코드와 문구)였다. 표의 둘째 행인 듣지 않는 포트로 등록한 인스턴스는 만들지 않아 하지 못했다.</td></tr>
+  <tr><td>R01-A40</td><td>상대 <code>remotePath</code>가 로그인 기본 폴더 기준 전체 경로로 서버에 간다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>RelativeRemotePath_ResolvedAgainstWorkingDirectory</code> 4행). 실제 서버 부분: <code>/</code>로 시작하지 않는 경로로 올리기·내려받기·목록이 모두 성공했고 올리기 결과의 <code>remotePath</code>와 목록 항목의 <code>path</code>가 <code>/</code>로 시작했다. 표가 요구한 서버 명령 기록(서버가 받은 경로)은 보지 못했다.</td></tr>
+  <tr><td>R01-A41</td><td>올리는 동안 같은 폴더에 <code>&lt;파일 이름&gt;.&lt;32자 16진수&gt;.tmp</code>가 생기고 성공 뒤 남지 않는다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>Upload_UsesTempNameInSameFolder</code> 3행). 실제 서버 부분: 올리기를 여러 번 한 뒤 시험 폴더 목록에 <code>.tmp</code>나 임시 이름 파일이 없고 같은 이름 위로 덮어쓰기가 성공했다. 표가 요구한 서버 명령 기록(<code>STOR</code>·<code>RNFR</code>·<code>RNTO</code> 경로, 두 번의 이름이 다름)은 보지 못했다.</td></tr>
+  <tr><td>R01-A60</td><td><code>.</code>·<code>..</code> 조각이 든 경로를 풀거나 지우지 않고 서버에 보낸다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>CreateClient_SanitizeSettings</code>, <code>DotSegments_SentUnresolved</code> 5행). 실제 서버 부분: 폴더 경로 끝에 <code>..</code>를 붙인 목록이 성공했고 항목의 <code>path</code>가 <code>..</code>을 풀지 않은 모양이었다. 표가 요구한 다운로드·업로드 호출과 서버 명령 기록(<code>LIST</code>·<code>RETR</code>·<code>RNTO</code> 경로)은 하지 못했다.</td></tr>
+  <tr><td>R01-A62</td><td>앞뒤 스페이스·<code>\</code>·잇단 <code>/</code>·끝 <code>/</code>를 정리한 전체 경로가 서버에 간다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>RemotePath_IsCleanedBeforeSending</code> 5행, <code>CleanPath_AppliesRules</code> 8행). 실제 서버 부분: <code>\</code>와 끝의 <code>\</code>가 든 목록 호출이 정리한 폴더로 성공했다. 표의 세 호출(앞뒤 스페이스, 잇단 <code>/</code> 등)과 서버 명령 기록은 하지 못했다.</td></tr>
+  <tr><td>R01-A63</td><td>거부 문자가 든 경로는 공통 FTP 오류로 실패하고 서버가 그 경로의 명령을 받지 않는다</td><td class="skip">미확인</td><td>단위 부분 통과(<code>RejectedCharacter_FailsWithoutPathCommand</code> 4행, <code>RejectedCharacter_OtherMembersOfTheSet</code> 5행). 실제 서버 부분: <code>;</code>가 든 경로의 목록이 <code>FTP '&lt;인스턴스&gt;' list &lt;경로&gt; failed: remotePath contains a character that is not allowed.</code>로 실패했다. 표의 <code>%</code>·다운로드·업로드 호출과 서버 명령 기록(그 경로를 담은 명령 없음)은 하지 못했다.</td></tr>
+
+  <tr><td>R01-A1</td><td>네 Tool이 등록되고 입력 스키마에 <code>C01</code>의 입력 이름이 모두 있다</td><td class="pass">통과</td><td><code>WithFtpTools_RegistersFourToolsWithSchema</code>: <code>ftp_</code> Tool 4개 이름과 세 Tool의 입력 속성 집합이 정확히 같다.</td></tr>
+  <tr><td>R01-A2</td><td>제약을 어기거나 인스턴스가 없으면 <code>ArgumentException</code>이고 메시지에 비밀번호가 없다</td><td class="pass">통과</td><td><code>WithFtpTools_InvalidInstance_ThrowsWithoutPassword</code> 16행과 <code>WithFtpTools_NoInstances_Throws</code>가 모두 <code>ArgumentException</code>, 메시지에 <code>pw-SECRET-9</code> 없음.</td></tr>
+  <tr><td>R01-A12</td><td><code>ftp_list_instances</code> 결과에 출력 필드가 있고 기본 포트·<code>Auto</code>이며 사용자·비밀번호가 없다</td><td class="pass">통과</td><td><code>ListInstances_ReturnsFieldsWithoutCredentials</code>: <code>prod</code>·<code>dev</code> 두 객체가 JSON 값으로 같고 <code>port</code> 21, <code>Auto</code>, 결과 문자열에 사용자·비밀번호 없음.</td></tr>
+  <tr><td>R01-A13</td><td><code>instance</code>를 빼거나 비우거나 모르는 이름이면 접속 없이 이름 목록이 든 오류로 실패한다</td><td class="pass">통과</td><td><code>MissingOrUnknownInstance_FailsWithNamesWithoutConnect</code> 12행: 메시지 시작 문구가 같고 <code>prod</code>·<code>dev</code>가 있으며 접속 수 0.</td></tr>
+  <tr><td>R01-A14</td><td>입력 오류가 표의 메시지로 실패하고 서버·로컬 파일에 접근하지 않으며, 빈 경로는 생략과 같다</td><td class="pass">통과</td><td><code>InputErrors_FailWithoutServerOrLocalAccess</code> 16행(메시지 같음, 접속 수 0, 시험 폴더 비어 있음), <code>BlankPathInputs_SameAsOmitted</code> 5행(결과 문자열 같음).</td></tr>
+  <tr><td>R01-A18</td><td>5MiB 이하 파일이 엄격한 UTF-8 판정에 따라 <code>text</code> 또는 <code>contentBase64</code>로 온다</td><td class="pass">통과</td><td><code>Download_InlineTextOrBase64</code> 6행(BOM, 0x00, 비텍스트 확장자, 잘못된 UTF-8, 정확히 5MiB, Cp949 인스턴스): 바이트가 원본과 같고 다른 필드가 없다.</td></tr>
+  <tr><td>R01-A19</td><td>5MiB보다 1바이트 큰 파일을 <code>localPath</code> 없이 받으면 크기 초과 메시지로 실패한다</td><td class="pass">통과</td><td><code>Download_OverLimitWithoutLocalPath_Fails</code> 2행(예외를 그대로 올림, <code>FtpException</code>으로 감쌈) 모두 같은 메시지.</td></tr>
+  <tr><td>R01-A20</td><td><code>localPath</code>에 원격 파일과 같은 바이트가 저장되고 <code>savedPath</code>가 정규화한 경로다</td><td class="pass">통과</td><td><code>Download_ToLocalPath_SavesAndReturnsSavedPath</code>: 세 파일 바이트 일치, <code>savedPath</code>=<code>Path.GetFullPath</code> 값(<code>..</code> 포함 경로 포함), 6MiB 파일에 <code>text</code>·<code>contentBase64</code> 없음, 임시 파일 없음. 차수 2에서도 같고, 받는 쪽 <code>flush</code> 고침 뒤에도 같은 바이트다.</td></tr>
+  <tr><td>R01-A21</td><td>파일이 있는데 <code>overwrite</code>가 true가 아니면 접속 없이 실패하고 파일이 바뀌지 않는다</td><td class="pass">통과</td><td><code>Download_ExistingLocalFileWithoutOverwrite_FailsBeforeConnect</code> 2행: 메시지 같음, 접속 수 0, 내용 <code>old</code>, 수정 시각 불변.</td></tr>
+  <tr><td>R01-A22</td><td><code>overwrite=true</code>면 기존 파일이 받은 내용으로 바뀐다</td><td class="pass">통과</td><td><code>Download_Overwrite_ReplacesLocalFile</code>: 내용 <code>new-content</code>, 임시 파일 없음.</td></tr>
+  <tr><td>R01-A23</td><td><code>content</code>·<code>contentBase64</code>·<code>localPath</code> 각각 서버에 남은 바이트가 기대와 같다</td><td class="pass">통과</td><td><code>Upload_EachSource_UploadsBytes</code>: 세 파일이 <code>ED959CEAB8800D0A</code>(BOM 없음), <code>000102</code>, <code>01020304</code>. 차수 2에서도 같다. <code>localPath</code> 행은 이제 읽기 오류를 바꿔 주는 래퍼(<code>LocalReadStream</code>)를 거쳐 올라가는데 바이트가 같다.</td></tr>
+  <tr><td>R01-A24</td><td>원격 파일이 있는데 <code>overwrite</code>가 true가 아니면 실패하고 서버 파일이 바뀌지 않는다</td><td class="pass">통과</td><td><code>Upload_ExistingWithoutOverwrite_Fails</code> 2행: 메시지 같음, 파일 <code>old</code> 그대로, 올리기 호출 0회.</td></tr>
+  <tr><td>R01-A26</td><td>상위 폴더가 없으면 폴더를 만들지 않고 실패하며 임시 파일 삭제 실패 문구가 없다</td><td class="pass">통과</td><td><code>Upload_MissingParent_Fails</code>(메시지 전체 일치, 파일·폴더 변화 없음, 올리기 호출 0회), <code>Upload_FailureAfterParentDisappears_ReportsMissingDirectoryWithoutDeleteAttempt</code>(지우기 호출 0회).</td></tr>
+  <tr><td>R01-A31</td><td>Cp949 인스턴스를 쓴 뒤에도 <code>Encoding.GetEncoding(949)</code>가 실패한다</td><td class="pass">통과</td><td><code>CreateClient_Cp949_DoesNotRegisterGlobalProvider</code>, <code>Cp949Call_ThenGlobalEncodingStillFails</code>: 둘 다 <code>NotSupportedException</code>, 닫힌 포트 호출은 <code>FTP 'test' list / failed: </code>로 시작.</td></tr>
+  <tr><td>R01-A33</td><td>오류 메시지와 네 Tool 결과에 비밀번호가 없다</td><td class="pass">통과</td><td><code>Failures_NeverContainPassword</code>: 거부·시간 초과·닫힌 포트 실패 메시지 7개와 성공 결과 4개(11개) 모두 <code>pw-SECRET-9</code>·<code>user-SECRET-7</code> 없음. 등록 오류는 <code>R01-A2</code> 시험이 같은 단언.</td></tr>
+  <tr><td>R01-A35</td><td>네 Tool의 힌트 네 값이 <code>R01-R34</code>와 같다</td><td class="pass">통과</td><td><code>WithFtpTools_ToolAnnotationsMatchSpec</code>: 네 Tool 모두 (읽기 전용, 멱등, 파괴, 외부 접근) 값 일치.</td></tr>
+  <tr><td>R01-A36</td><td>README에 등록 절, 옵션 표, 암복호 문장, 제공 Tool 표, Tool별 파라미터·힌트·반환이 있다</td><td class="pass">통과</td><td>표의 검색 5개를 실행: 190행 <code>### FTP Tool 등록</code>과 199행 <code>WithFtpTools</code>, 옵션 표 7행(설명 있음), 224행 암복호 문장, 2045~2048행 네 Tool 표, 245행 제공 Tool 표 줄(<code>4</code>)과 2039행 절 제목. 차수 2에서 다시 실행해 같은 줄 번호로 나왔고, README에서 고친 두 곳(재시도 문장 삭제, <code>NameEncoding</code> 설명)이 기대와 어긋나지 않는다.</td></tr>
+  <tr><td>R01-A37</td><td>크기를 주지 않은 항목의 <code>size</code>는 <code>null</code>, 준 항목은 그 값이다</td><td class="pass">통과</td><td><code>ListDirectory_Size</code>: <code>s</code>=5, <code>n</code>=null.</td></tr>
+  <tr><td>R01-A38</td><td>0바이트 로컬 파일을 올리면 성공하고 서버에 0바이트 파일이 있다</td><td class="pass">통과</td><td><code>Upload_EmptyLocalFile_UploadsZeroBytes</code>: 0바이트 파일, 결과 <code>size</code> 0. 차수 2에서도 같다(래퍼의 <code>Length</code>가 0).</td></tr>
+  <tr><td>R01-A39</td><td>상위 폴더가 없는 <code>localPath</code>로 받으면 접속 없이 쓰기 오류로 실패하고 폴더·파일이 생기지 않는다</td><td class="pass">통과</td><td><code>Download_MissingParent_FailsBeforeConnect</code>(메시지 시작 <code>localPath could not be written: </code>, 접속 수 0, 폴더 없음), <code>Download_ParentIsAFile_FailsBeforeConnect</code>.</td></tr>
+  <tr><td>R01-A43</td><td>올리기나 이름 바꾸기가 실패해도 <code>remotePath</code>의 파일이 올리기 전과 같다</td><td class="pass">통과</td><td><code>Upload_UploadOrRenameFailure_KeepsRemoteFile</code> 2행: 오류가 나고 <code>/d/a.txt</code>=<code>old</code>.</td></tr>
+  <tr><td>R01-A44</td><td>실패하면 임시 이름 파일이 남지 않고, 지우기도 실패하면 원래 메시지 뒤에 삭제 실패 문구가 붙는다</td><td class="pass">통과</td><td><code>Upload_Failure_DeletesTempOrAppendsDeleteError</code> 4행: 지우기 성공 행은 메시지 전체 일치와 임시 파일 없음, 실패 행은 <code>; temporary file ...tmp could not be deleted: 550 permission denied</code>까지 전체 일치.</td></tr>
+  <tr><td>R01-A45</td><td>받는 동안 같은 폴더에 <code>~ftp-&lt;32자&gt;.tmp</code>가 생기고 호출마다 다르며 성공 뒤 남지 않는다</td><td class="pass">통과</td><td><code>Download_TempFileNamingAndCleanup</code>: 두 번 모두 정규식 일치 이름 1개, 두 이름이 다름, 끝난 뒤 임시 파일 0개, <code>a.txt</code>=<code>abc</code>.</td></tr>
+  <tr><td>R01-A47</td><td>받기·옮기기가 실패해도 <code>localPath</code>의 파일이 부르기 전과 같다(없던 파일은 생기지 않는다)</td><td class="pass">통과</td><td><code>Download_Failure_KeepsLocalFile</code> 3행: 전송 중 426 실패(기존 파일 있음·없음)와 읽기 전용 대상. 메시지, 내용 <code>old</code> 또는 파일 없음 모두 기대와 같다. 차수 2에서도 같다.</td></tr>
+  <tr><td>R01-A48</td><td>실패하면 임시 파일이 남지 않고, 지우기도 실패하면 원래 메시지 뒤에 삭제 실패 문구와 임시 경로가 붙는다</td><td class="pass">통과</td><td><code>Download_Failure_KeepsLocalFile</code> 3행의 임시 파일 0개와 <code>Download_Failure_AppendsDeleteError</code>의 읽기 전용 임시 파일 행이 기대와 같다. 표에 적힌 시험 이름 <code>Download_Failure_DeletesTempOrAppendsDeleteError</code>는 실제로 없고 두 시험으로 나뉘어 있다("정해야 할 것" 3).</td></tr>
+  <tr><td>R01-A49</td><td>받는 동안 <code>localPath</code>에 파일이 생기면 그 파일을 바꾸지 않고 실패하며 임시 파일이 남지 않는다</td><td class="pass">통과</td><td><code>Download_FileAppearsDuringTransfer_FailsWithoutChangingIt</code>: 메시지 일치, 내용 <code>intruder</code> 그대로, 임시 파일 0개.</td></tr>
+  <tr><td>R01-A50</td><td><code>content=""</code>, <code>contentBase64=""</code>로 올리면 0바이트 파일이 생기고 "정확히 하나" 오류가 없다</td><td class="pass">통과</td><td><code>Upload_EmptyContent_UploadsZeroBytes</code> 2행: 두 행 모두 성공, 0바이트.</td></tr>
+  <tr><td>R01-A51</td><td>올리기 결과에 전체 경로와 올린 바이트 수가 있다</td><td class="pass">통과</td><td><code>Upload_ReturnsFullPathAndSize</code> 6행: 결과 문자열이 기대와 같다(<code>sub/../s.txt</code>는 <code>/home/u/sub/../s.txt</code>로 풀지 않음). 차수 2에서도 같다(<code>localPath</code> 행의 <code>size</code>는 래퍼의 <code>Length</code>인 4).</td></tr>
+  <tr><td>R01-A52</td><td>이미 있는 폴더를 <code>localPath</code>로 주면 접속 없이 실패한다</td><td class="pass">통과</td><td><code>Download_LocalPathIsDirectory_FailsBeforeConnect</code> 2행(<code>overwrite</code> 생략·true): 메시지 <code>localPath is a directory.</code>, 접속 수 0.</td></tr>
+  <tr><td>R01-A54</td><td>없는 <code>localPath</code>로 올리면 접속 없이 <code>localPath was not found</code>로 실패한다</td><td class="pass">통과</td><td><code>Upload_MissingLocalFile_FailsBeforeConnect</code>: 메시지 전체 일치, 접속 수 0.</td></tr>
+  <tr><td>R01-A58</td><td>대소문자가 다른 <code>instance</code>로 불러도 오류 메시지에 등록한 이름이 쓰인다</td><td class="pass">통과</td><td><code>InstanceCaseDiffers_ErrorUsesRegisteredName</code> 3행: 세 Tool 모두 메시지가 <code>FTP 'Prod' </code>로 시작.</td></tr>
+  <tr><td>R01-A11</td><td>내려받은 파일과 올린 파일이 바이트 단위로 같다</td><td class="pass">통과</td><td>단위(<code>Download_KeepsBytes</code>, <code>Upload_KeepsBytes</code>)와 실제 서버 모두 통과. 실제 서버: 7바이트 <code>DQoAQQoN/w==</code>를 올리면 <code>size</code> 7, 내려받은 <code>contentBase64</code>가 올린 값과 같고 서버 목록의 크기가 7이었다(실제 MCP 호출).</td></tr>
+  <tr><td>R01-A17</td><td>없는 경로와 파일 경로를 목록으로 부르면 공통 FTP 오류로 실패한다</td><td class="pass">통과</td><td>단위(<code>ListDirectory_MissingOrFilePath_FailsWithReply</code> 2행)와 실제 서버 모두 통과. 실제 서버: 없는 폴더는 <code>FTP '&lt;인스턴스&gt;' list /NoSuchFolder_ftp_test failed: 550 ...: No such file or directory</code>, 시험 폴더의 있는 파일을 폴더로 주면 <code>... list &lt;경로&gt; failed: 550 ...: No such file or directory</code>(실제 MCP 호출). 표가 적은 경로 이름(<code>no-such-dir</code>, <code>a10.txt</code>)과 달라도 같은 종류의 경로(없는 폴더, 있는 파일)다.</td></tr>
+  <tr><td>R01-A25</td><td>같은 이름 위로 이름 바꾸기를 받는 서버에서 <code>overwrite=true</code>로 올리면 새 내용이 된다</td><td class="pass">통과</td><td>단위(<code>Upload_ExistingWithOverwrite_ReplacesViaRename</code>)와 실제 서버 모두 통과. 실제 서버: 있는 파일에 <code>overwrite</code> 없이 올리면 <code>remote file already exists</code> 오류, <code>overwrite=true</code>로 다른 내용을 올리면 성공(<code>size</code> 22)하고 다시 내려받은 <code>text</code>가 새 내용이었다. 이 서버가 같은 이름 위로 이름 바꾸기를 받는 서버다(실제 MCP 호출).</td></tr>
+</table>
+
+<h2>정해야 할 것</h2>
+<ul>
+  <li>1. 미확인 15개의 처리: 서버 접속·명령 기록을 볼 수 있는 실제 FTP 서버(<code>R01-A3</code>, <code>A9</code>, <code>A10</code>, <code>A15</code>, <code>A40</code>, <code>A41</code>, <code>A60</code>, <code>A62</code>, <code>A63</code>), FEAT에 UTF8을 알리는 서버와 CP949 이름 서버(<code>R01-A27</code>, <code>A28</code>, <code>A29</code>), 읽을 수 없는 이름 파일이 있는 서버(<code>R01-A30</code>), 듣지 않는 포트 인스턴스(<code>R01-A32</code>), 서버 쪽 목록 시각 대조(<code>R01-A16</code>)를 마련해 더 확인할지, 미확인인 채로 둘지 정해야 한다(<code>spec-driven</code> 4절). 미확인이 든 요구사항·계약 항목은 <code>반영</code>이 아니라 <code>승인</code>으로 남겼다.</li>
+  <li>2. 태스크 T01_01 상태: 규정이 미확인이 남은 태스크를 <code>끝남</code>으로 바꿀 수 있는지 정하지 않아 <code>진행</code>으로 두었다. 끝난 태스크는 고칠 수 없어, 끝낸 뒤 실제 서버 확인을 하려면 새 태스크가 필요하다.</li>
+  <li>3. 태스크 검증 방법 표 <code>R01-A48</code> 행의 시험 이름 <code>FtpDownloadTests#Download_Failure_DeletesTempOrAppendsDeleteError</code>는 실제 시험 코드에 없다. 같은 기대 결과를 <code>Download_Failure_KeepsLocalFile</code>(임시 파일 없음)과 <code>Download_Failure_AppendsDeleteError</code>(삭제 실패 문구)가 나눠 단언한다. 표 이름을 고칠지 정해야 한다(시험 코드나 동작은 문제 없음).</li>
+</ul>
+
+<h2>자세히</h2>
+
+<details open>
+  <summary><b>차수 3</b> 실제 FTP 서버로 한 실제 MCP 호출 증거와 기준별 판정</summary>
+  <p>환경: 모두 이 세션에 연결된 Bizadm MCP의 실제 MCP 호출(<code>mcp__Bizadm_MCP__ftp_list_instances</code>, <code>ftp_list_directory</code>, <code>ftp_download_file</code>, <code>ftp_upload_file</code>)로 얻었다. 직접 HTTP 호출이나 진단 프로그램이 아니다. MCP 서버 저장소(<code>Biz.Bizadm.MCP.Server</code>)에 이 ToolKit을 로컬 프로젝트 참조로 임시 연결(미커밋)해 단일 파일로 게시하고 운영 서버 설치 폴더의 서비스(<code>Biz.Bizadm.MCP.Server</code>)에 임시 배포한 빌드다. 실행 파일 SHA-256 <code>36672BFC49017BC68FBFCD2FBB3C037B4131688306E25A6FEA4B086F6A3A9B77</code>, ToolKit은 구현 후 검토 1회차 고침을 반영한 작업 트리(미커밋)다. 실제 서버는 인스턴스 <code>InspienFileServer</code>(<code>Port</code> 생략, 기본 21), 시험 폴더 <code>/Bizinsider/MCP_TEST</code>(빈 폴더로 시작)다. <code>NameEncoding</code>은 처음에는 비움(<code>ftp_list_instances</code>가 <code>Auto</code>), 한글 시험 때 <code>Utf8</code>로 바꾸고 서비스를 다시 시작했다(<code>ftp_list_instances</code>가 <code>Utf8</code>).</p>
+  <p>이 서버의 성질(시험으로 드러난 것): 같은 이름 위로 이름 바꾸기를 받는다. FEAT로 UTF8을 알리지 않는다(<code>NameEncoding</code>을 비우면 한글 경로가 <code>remotePath cannot be encoded in ASCII.</code>로 실패했고, <code>Utf8</code>를 지정하면 한글 이름 올리기·목록·내려받기가 성공했다). <code>LIST</code> 응답 시각이 UTC로 보였다(한국 시각 09시대에 올린 파일이 00시대로 나왔다). 서버의 접속·명령 기록(로그)은 보지 못했다. 다른 FTP 클라이언트로 한글 파일 이름이 올바르게 저장됐는지 대조하지 못했다.</p>
+  <p>새로 통과: <b>R01-A11</b>(7바이트 <code>DQoAQQoN/w==</code> 올리기 <code>size</code> 7, 내려받은 <code>contentBase64</code> 같음, 서버 목록 크기 7), <b>R01-A17</b>(없는 폴더·있는 파일을 폴더로 준 목록이 모두 <code>failed: 550 ...</code> 형식), <b>R01-A25</b>(<code>overwrite</code> 없이는 <code>remote file already exists</code> 오류, <code>overwrite=true</code>는 성공하고 새 내용). 표가 적은 경로·파일 이름(<code>a10.txt</code> 등)과 실제로 쓴 이름이 달라도 방법의 종류는 같다. 단위 부분은 이전 차수대로 통과라서 단위와 실제 서버 모두 통과다.</p>
+  <p>미확인으로 남은 15개와 이유(표가 요구한 방법을 다 하지 못함): 서버 접속·명령 기록이 필요한 <b>R01-A3</b>, <b>A9</b>, <b>A10</b>, <b>A15</b>(<code>LIST -a</code>와 서버 쪽 실제 목록), <b>A40</b>, <b>A41</b>, <b>A60</b>, <b>A62</b>, <b>A63</b>. 경로 바이트 기록과 FEAT에 UTF8을 알리는 서버·CP949 이름 서버가 필요한 <b>A27</b>, <b>A28</b>(앞 행), <b>A29</b>(목록·내려받기 호출과 기록). 읽을 수 없는 이름 파일이 있는 서버가 필요한 <b>A30</b>. 듣지 않는 포트 인스턴스가 필요한 <b>A32</b>(앞 행은 <code>550</code>·<code>530</code> 응답 형식으로 확인). 서버가 준 시각을 직접 견줄 수단이 필요한 <b>A16</b>. 채운 부분은 위 판정 표 근거 칸에 적었다. 증거에 없는 것은 추정해 통과로 치지 않았다.</p>
+  <p>한글 이름 시험의 한계: <code>Utf8</code> 지정으로 올리고 목록·내려받기 한 것은 같은 설정으로 올리고 읽은 것이다. 서버가 파일 이름을 UTF-8로 저장했는지 다른 FTP 클라이언트로 대조하지 못했고 서버가 받은 경로 바이트 기록도 없어서, <code>R01-A27</code>·<code>R01-A28</code>을 통과로 치지 않았다.</p>
+  <p>실제 서버에서 이미 통과한 기준과 같은 방향으로 보인 것(판정은 바꾸지 않음): 작은 파일 내려받기가 <code>text</code>로 돌아오고, 5MiB를 넘는 파일(10,127,360바이트)이 <code>localPath</code> 없이는 크기 초과 오류, <code>localPath</code>로는 같은 크기로 저장되고 <code>~ftp-*.tmp</code>가 남지 않았다. <code>localPath</code>가 이미 있는 파일·폴더·없는 상위 폴더 오류가 표의 메시지로 나왔다. 올리기는 <code>content</code>·<code>contentBase64</code>(256바이트)·빈 <code>content</code>(0바이트)·<code>localPath</code>(300KiB, 내려받은 SHA-256이 원본과 같음)가 성공했고, 없는 원격 상위 폴더는 <code>remote directory does not exist.</code>였으며, 인스턴스 대소문자가 달라도 접속하고, 없는 인스턴스는 등록된 이름 목록이 든 오류였다. 이 항목들의 기준은 이미 단위 시험으로 통과였고 이번에 새로 판정하지 않았다.</p>
+  <p>이 아래 기준별 상자 가운데 "실제 서버 행은 하지 못했다"는 문장은 차수 1·2 때의 기록이고, 차수 3의 실제 서버 결과는 위 판정 표와 이 상자가 우선한다.</p>
+  <p>남은 시험 파일(서버 <code>/Bizinsider/MCP_TEST/</code>, FTP 클라이언트로 지울 것): <code>ftp-tool-test-1.txt</code>, <code>ftp-tool-test-2.bin</code>, <code>ftp-tool-test-3-empty.txt</code>, <code>ftp-tool-test-4-rand300k.bin</code>, <code>한글_시험 파일.txt</code>, <code>a11.bin</code>, <code>a40.txt</code>(7개). 시험 폴더에 임시 이름 파일(<code>*.tmp</code>)은 없었다.</p>
+</details>
+
+<details>
+  <summary><b>차수 2</b> 바뀐 것과 다시 확인한 것</summary>
+  <p>바뀐 것(구현 후 검토 1회차 지적을 고친 것): ① <code>FtpTools.cs</code>의 받는 쪽 <code>DownloadSink.Flush</code>·<code>FlushAsync</code>가 <code>IOException</code>·<code>UnauthorizedAccessException</code>을 <code>LocalWriteException</code>으로 감싼다. ② 올리는 쪽은 <code>localPath</code> 원본을 <code>LocalReadStream</code>(읽기 오류를 <code>LocalReadException</code>으로 바꾸고 <code>CanRead</code>·<code>CanSeek</code>·<code>Length</code>·<code>Position</code>·<code>Seek</code>·읽기는 안쪽 <code>FileStream</code>에 맡기는 래퍼)으로 감싸 올리고, 오류 사슬에 <code>LocalReadException</code>이 있으면 <code>localPath could not be read: &lt;예외 메시지&gt;</code>로 낸다. ③ <code>ReadMe.md</code>의 FTP 절에서 "재시도하지 않는다" 문장을 지우고 <code>NameEncoding</code> 설명(220행, 2056행)을 <code>R01-R27</code> 뜻으로 고쳤다. ④ <code>C01_계약.md</code>의 <code>C01-I2</code> 상태를 <code>반영. 승인(ChaeSeongSik 2026-12-09)</code>로 맞췄다. 시험 코드는 바뀌지 않았다(<code>tests/.../Ftp/</code> 수정 시각 01:13).</p>
+  <p>다시 확인한 것: 위 "측정"의 빌드와 전체·FTP 시험(차수 1과 같은 903개·176개, 모두 통과), 영향받는 시험 52개(<code>Download_*</code>·<code>Upload_*</code>) 이름별 통과 확인, <code>R01-A36</code>의 README 검색 5개 재실행, 시험 단언 코드 다시 읽기(<code>Upload_EachSource_UploadsBytes</code>, <code>Upload_EmptyLocalFile_UploadsZeroBytes</code>, <code>Upload_ReturnsFullPathAndSize</code>, <code>Upload_Failure_DeletesTempOrAppendsDeleteError</code>, <code>Upload_LockedLocalFile_FailsWithReadErrorAfterConnect</code>). 영향받는 기준은 <code>R01-A11</code>, <code>A20</code>, <code>A22</code>, <code>A23</code>, <code>A26</code>, <code>A36</code>, <code>A38</code>, <code>A39</code>, <code>A43</code>, <code>A44</code>, <code>A45</code>, <code>A47</code>, <code>A48</code>, <code>A49</code>, <code>A51</code>, <code>A54</code>이고 모두 차수 1과 같은 결과다.</p>
+  <p>래퍼가 같은 바이트·크기를 올리는지: 가짜 세션의 올리기는 <code>source.CopyToAsync</code>로 읽으므로 <code>localPath</code> 행(<code>R01-A23</code>의 <code>c3</code>, <code>R01-A38</code>, <code>R01-A51</code>의 <code>c.bin</code>)이 이미 래퍼의 <code>ReadAsync</code>·<code>Length</code>를 거친다. 실제 라이브러리 쪽은 FluentFTP 55.1.0 <code>UploadFileInternalAsync</code> 디컴파일(스크래치 <code>ilspy/async.cs</code> 4554~4616행)에서 이 스트림에 <code>CanSeek</code>, <code>Position</code>(설정), <code>Length</code>, <code>ReadAsync(byte[], int, int, token)</code>, <code>Seek</code>만 쓰는 것을 읽었고 래퍼가 모두 안쪽 파일에 넘긴다. 래퍼의 <code>LocalReadException</code>은 <code>IOException</code>이 아니라서 라이브러리의 <code>catch (IOException)</code>(연결 끊김으로 보고 이어 올리기를 시도)에 걸리지 않고 <code>FtpException</code>의 안쪽 예외로 올라오며, 코드의 <code>FindInChain&lt;LocalReadException&gt;</code>이 찾는다.</p>
+  <p>진단용 직접 호출(MCP 검증 아님, 스크래치 <code>localerrdiag2</code>와 <code>v2bytesdiag</code>): 진짜 FluentFTP와 이 세션이 띄운 가짜 FTP 서버(스크래치 프로그램, 시험 코드·저장소에는 없음)에 <code>FtpTools</code>를 직접 연결해 돌렸다. 받는 쪽 <code>FlushAsync</code>가 <code>IOException</code>·<code>UnauthorizedAccessException</code>을 던지게 하면 <code>localPath could not be written: &lt;예외 메시지&gt;</code>로 실패했다. 올리는 중 원본 읽기가 같은 두 예외를 던지게 하면 <code>localPath could not be read: &lt;예외 메시지&gt;</code>로 실패했고 서버로 임시 이름 <code>DELE</code>가 갔다. 정상 호출에서는 300KiB 받은 파일이 서버 원본과 같았고, 300KiB 로컬 파일을 올리면 서버가 받은 바이트가 원본과 같았으며(<code>size</code> 307200), 0바이트 파일은 <code>size</code> 0과 서버가 받은 0바이트였다. 이것은 실제 FTP 서버가 아니라서 위 18개 기준의 실제 서버 행을 대신하지 않는다.</p>
+</details>
+
+<details>
+  <summary><b>R01-A3</b> 포트 생략 시 21번</summary>
+  <p>단위: <code>FtpClientFactoryTests#CreateClient_PortOmitted_Uses21</code> 통과(<code>client.Port</code>=21, <code>CreateClient_PortGiven_UsesIt</code>도 통과). 실제 서버 행(<code>mcp__Bizadm_MCP__ftp_list_directory</code>와 서버 접속 기록)은 이 세션의 MCP에 <code>ftp_</code> 도구가 없고 21번 포트 서버도 없어 하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A9</b> 호출마다 접속·해제</summary>
+  <p>단위: <code>FtpCommonTests#EachCall_ConnectsAndDisposesOnce</code> 통과(접속 수 2, 접속 때마다 앞 세션이 모두 해제됨, 끝난 뒤 모든 세션 해제). <code>ListInstances_DoesNotConnect</code>도 통과. 실제 서버 행은 서버 접속 기록이 없어 하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A10</b> 패시브만</summary>
+  <p>단위: <code>FtpClientFactoryTests#CreateClient_UsesPassiveOnly</code> 통과(<code>DataConnectionType</code>=<code>AutoPassive</code>). 실제 서버 행(세 Tool의 데이터 연결 명령 기록)은 하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A11</b> 바이트 그대로</summary>
+  <p>단위: <code>FtpDownloadTests#Download_KeepsBytes</code>(<code>0D0A00410A0DFF</code>를 <code>localPath</code> 없이 한 번, <code>localPath</code>로 한 번), <code>FtpUploadTests#Upload_KeepsBytes</code> 통과. 구현이 내용을 변환하지 않는 것은 <code>FluentFtpSession.DownloadAsync</code>가 <code>DownloadStream</code>, <code>UploadAsync</code>가 <code>UploadStream</code>을 쓰는 것으로 읽었다. 실제 서버 행(<code>DQoAQQoN/w==</code> 올리고 받기, 서버 쪽 7바이트)은 하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A15</b> 목록 변환</summary>
+  <p>단위: <code>ListDirectory_MapsServerItemsInOrder</code>(<code>.</code>·<code>..</code> 제외, 순서, <code>path</code>·<code>type</code>·<code>size</code>), <code>ListDirectory_RemotePathOmitted_ListsWorkingDirectory</code> 통과. <code>GetListing(path, token)</code>에 옵션을 주지 않는 것은 <code>FluentFtpSession.ListAsync</code> 코드로 읽었다. 서버가 받은 <code>LIST</code>에 <code>-a</code>가 없는지와 실제 목록 비교는 하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A16</b> 수정 시각</summary>
+  <p>단위: <code>ListDirectory_Modified</code> 통과(<code>2026-01-01T10:30:00</code>, <code>MinValue</code>는 null). 실제 서버의 시각 비교는 하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A17</b> 없는 경로·파일 경로</summary>
+  <p>단위: <code>ListDirectory_MissingOrFilePath_FailsWithReply</code> 2행(<code>FTP 'test' list &lt;경로&gt; failed: 550 No such directory</code>, 목록 호출 0회), <code>ListDirectory_RemotePathOmittedAndMissingWorkingDirectory_UsesShortFormat</code> 통과. 실제 서버의 응답 코드·문구는 확인하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A25</b> 덮어쓰기(이름 바꾸기)</summary>
+  <p>단위: <code>Upload_ExistingWithOverwrite_ReplacesViaRename</code> 통과(<code>/d/a.txt</code>=<code>new</code>, 그 경로 지우기 호출 없음). 같은 이름 위로 이름 바꾸기를 받는 실제 서버가 없어 하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A27</b> 지정 인코딩</summary>
+  <p>단위: <code>CreateClient_NameEncoding_SetsClientEncoding</code> Cp949→949, Utf8→65001 통과. <code>FluentFtpSessionFactory.CreateClient</code>는 <code>NameEncoding</code>이 있을 때 <code>client.Encoding</code>을 직접 정한다(코드 읽음). 서버가 받은 경로 바이트(<code>C7 D1 B1 DB</code>)와 CP949 한글 목록 이름은 실제 서버 없이 확인하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A28</b> 지정하지 않은 인코딩</summary>
+  <p>단위: <code>CreateClient_NameEncoding_SetsClientEncoding(null, 20127)</code>(라이브러리 기본), <code>UnencodableRemotePath_AsciiPathPassesAsciiSession</code>(ASCII 세션에서 <code>/a.txt</code> 성공), <code>UnencodableRemotePath_FailsBeforePathCommand</code>(한글 경로는 <code>remotePath cannot be encoded in ASCII.</code>) 통과. 접속 때 FEAT로 인코딩이 바뀌는 동작은 실제 서버(UTF8 있음·없음)가 있어야 확인된다.</p>
+</details>
+<details>
+  <summary><b>R01-A29</b> 나타낼 수 없는 문자</summary>
+  <p>단위: <code>UnencodableRemotePath_FailsBeforePathCommand</code> 6행(세 Tool × 절대·상대, 메시지 <code>remotePath cannot be encoded in ASCII.</code>, 경로 호출 0회), <code>UnencodableRemotePath_NamesTheSessionEncoding</code> 2행(UTF-8, CP949) 통과. 실제 FEAT에 UTF8이 없는 서버가 없어 하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A30</b> 디코딩 불가 이름</summary>
+  <p>이 기준에는 단위 시험이 없다(<code>D01_07</code>이 실제 서버 행만 두었다). 디코딩 결과 대체는 FTP 라이브러리가 하며 가짜 세션으로는 대신할 수 없다. 접속의 인코딩으로 디코딩할 수 없는 바이트의 이름을 가진 파일이 있는 서버가 필요하다.</p>
+</details>
+<details>
+  <summary><b>R01-A32</b> 공통 FTP 오류</summary>
+  <p>단위: <code>ServerReplyAndTransportFailures_UseCommonFormat</code> 4행(이름 바꾸기 553, 올리기 451, 연결 시간 초과, 연결 소켓 오류) 통과. 실제 서버 행(<code>550</code> 응답, 듣지 않는 포트)은 하지 못했다. 코드로는 <code>ListAsync</code>가 <code>LastReply.Success</code>가 false면 <code>FtpReplyException</code>을 던지고, <code>DownloadAsync</code>가 <code>DownloadBytes</code> 대신 <code>DownloadStream</code> 결과를 보는 것을 읽었다(태스크 "위험").</p>
+</details>
+<details>
+  <summary><b>R01-A40</b> 상대 경로</summary>
+  <p>단위: <code>RelativeRemotePath_ResolvedAgainstWorkingDirectory</code> 4행(<code>/home/u</code> 기준 목록·다운로드·업로드 임시 이름과 이름 바꾸기 대상, 기본 폴더 <code>/</code>) 통과. 실제 서버가 받은 명령은 확인하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A41</b> 임시 이름</summary>
+  <p>단위: <code>Upload_UsesTempNameInSameFolder</code> 3행(원격 없음·<code>overwrite</code> false/true, 원격 있음·true) 통과(정규식 <code>^/d/a\.txt\.[0-9a-f]{32}\.tmp$</code>, 두 번의 이름이 다름, 끝난 뒤 <code>.tmp</code> 없음). 실제 서버의 <code>STOR</code>·<code>RNFR</code>·<code>RNTO</code> 기록과 같은 이름 위로 이름 바꾸기는 하지 못했다.</p>
+</details>
+<details>
+  <summary><b>R01-A60</b> <code>..</code> 조각</summary>
+  <p>단위: <code>CreateClient_SanitizeSettings</code>(<code>SanitizeTraversal</code>=false, 나머지 <code>new FtpConfig()</code>와 같음), <code>DotSegments_SentUnresolved</code> 5행 통과. 라이브러리가 경로를 실제로 바꾸지 않고 보내는지는 가짜로 판정할 수 없고 서버 명령 기록이 필요하다(<code>D01_07</code>).</p>
+</details>
+<details>
+  <summary><b>R01-A62</b> 경로 정리</summary>
+  <p>단위: <code>RemotePath_IsCleanedBeforeSending</code> 5행, <code>CleanPath_AppliesRules</code> 8행 통과. 서버가 실제로 받은 명령의 경로는 서버 명령 기록이 필요하다.</p>
+</details>
+<details>
+  <summary><b>R01-A63</b> 거부 문자</summary>
+  <p>단위: <code>RejectedCharacter_FailsWithoutPathCommand</code> 4행(목록·다운로드·<code>localPath</code> 다운로드·업로드, 경로 호출 0회, 시험 폴더 비어 있음), <code>RejectedCharacter_OtherMembersOfTheSet</code> 5행(<code>U+0001</code>, <code>U+007F</code>, <code>|</code>, <code>U+202E</code>, <code>U+2066</code>) 통과. 실제 서버 행(<code>%</code>·<code>;</code> 경로로 세 Tool 호출 뒤 서버 명령 기록)은 하지 못했다.</p>
+</details>
+
+<details>
+  <summary><b>R01-A1</b> Tool 등록과 스키마</summary>
+  <p><code>FtpRegistrationTests#WithFtpTools_RegistersFourToolsWithSchema</code> 통과. 네 Tool 이름과 세 Tool의 <code>properties</code> 집합이 표의 기대와 같다.</p>
+</details>
+<details>
+  <summary><b>R01-A2</b> 등록 오류</summary>
+  <p><code>WithFtpTools_InvalidInstance_ThrowsWithoutPassword</code> 16행(<code>Name</code> null·빈 값·중복, <code>Host</code> null·빈 값·제어 문자·<code>ftp://x</code>, <code>Port</code> 0·65536, <code>User</code>·<code>Password</code> null·빈 값·제어 문자, <code>NameEncoding</code> 99)과 <code>WithFtpTools_NoInstances_Throws</code> 통과. 보조로 <code>WithFtpTools_NullArguments_Throw</code>, <code>WithFtpTools_ReturnsSameBuilder</code>, <code>WithFtpTools_RegisteredInstanceIsNotAffectedByLaterChanges</code>도 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A12</b> 인스턴스 목록</summary>
+  <p><code>FtpListInstancesTests#ListInstances_ReturnsFieldsWithoutCredentials</code> 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A13</b> 인스턴스 오류</summary>
+  <p><code>FtpCommonTests#MissingOrUnknownInstance_FailsWithNamesWithoutConnect</code> 12행(세 Tool × null·빈 값·스페이스·<code>nope</code>) 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A14</b> 입력 오류</summary>
+  <p><code>InputErrors_FailWithoutServerOrLocalAccess</code> 16행, <code>BlankPathInputs_SameAsOmitted</code> 5행 통과. 업로드의 <code>remotePath</code>가 스페이스만인 경우는 표의 행에 없지만 같은 <code>Given</code> 도우미로 판정한다(코드 읽음).</p>
+</details>
+<details>
+  <summary><b>R01-A18</b> 텍스트 판정</summary>
+  <p><code>FtpDownloadTests#Download_InlineTextOrBase64</code> 6행 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A19</b> 크기 초과</summary>
+  <p><code>Download_OverLimitWithoutLocalPath_Fails</code> 2행 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A20</b> 저장과 <code>savedPath</code></summary>
+  <p><code>Download_ToLocalPath_SavesAndReturnsSavedPath</code> 통과. 보조로 <code>Download_ToLocalPath_SmallFileAlsoReturnsText</code>도 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A21</b> 파일 있음</summary>
+  <p><code>Download_ExistingLocalFileWithoutOverwrite_FailsBeforeConnect</code> 2행 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A22</b> 덮어쓰기</summary>
+  <p><code>Download_Overwrite_ReplacesLocalFile</code> 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A23</b> 세 입력 방식</summary>
+  <p><code>FtpUploadTests#Upload_EachSource_UploadsBytes</code> 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A24</b> 원격 파일 있음</summary>
+  <p><code>Upload_ExistingWithoutOverwrite_Fails</code> 2행 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A26</b> 상위 폴더 없음</summary>
+  <p><code>Upload_MissingParent_Fails</code>, <code>Upload_FailureAfterParentDisappears_ReportsMissingDirectoryWithoutDeleteAttempt</code> 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A31</b> 전역 제공자 없음</summary>
+  <p><code>FtpClientFactoryTests#CreateClient_Cp949_DoesNotRegisterGlobalProvider</code>, <code>FtpCommonTests#Cp949Call_ThenGlobalEncodingStillFails</code> 통과. 구현에 <code>Encoding.RegisterProvider</code> 호출이 없고 <code>CodePagesEncodingProvider.Instance.GetEncoding(949)</code>를 직접 쓴다(<code>FluentFtpSessionFactory.CreateClient</code> 코드 읽음).</p>
+</details>
+<details>
+  <summary><b>R01-A33</b> 비밀번호 비노출</summary>
+  <p><code>FtpCommonTests#Failures_NeverContainPassword</code>(메시지 11개), <code>FtpRegistrationTests#WithFtpTools_InvalidInstance_ThrowsWithoutPassword</code> 통과. 시험은 비밀번호뿐 아니라 사용자 이름도 검색한다.</p>
+</details>
+<details>
+  <summary><b>R01-A35</b> 힌트</summary>
+  <p><code>FtpRegistrationTests#WithFtpTools_ToolAnnotationsMatchSpec</code> 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A36</b> README</summary>
+  <p>표의 순서대로 실행했다. 1) <code>grep -n -e "FTP Tool 등록" -e "WithFtpTools" ReadMe.md</code> → 190·199·245행. 2) 190행부터 226행까지 읽음: 소개 한 줄, 등록 예시(<code>&lt;user&gt;</code>·<code>&lt;password&gt;</code> 자리 표시), 옵션 표 7행(<code>Name</code>, <code>Host</code>, <code>Port</code>, <code>User</code>, <code>Password</code>, <code>NameEncoding</code>, <code>Description</code>) 모두 설명 있음. 3) <code>grep -n "암복호" ReadMe.md</code> → 224행 "비밀번호 암복호는 소비 서버 책임이다." 4) <code>grep -n -e "ftp_list_instances" -e ...</code> → 2045~2048행 네 Tool 표, 파라미터·힌트·반환이 <code>C01-I2</code>~<code>C01-I5</code>와 같다(비멱등은 다른 Tool 표처럼 적지 않음). 5) <code>grep -n "Tools.Ftp.FtpTools" ReadMe.md</code> → 245행 제공 Tool 표 줄(<code>4</code>), 2039행 절 제목.</p>
+</details>
+<details>
+  <summary><b>R01-A37</b> 크기 null</summary>
+  <p><code>FtpListDirectoryTests#ListDirectory_Size</code> 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A38</b> 0바이트</summary>
+  <p><code>FtpUploadTests#Upload_EmptyLocalFile_UploadsZeroBytes</code> 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A39</b> 로컬 상위 폴더 없음</summary>
+  <p><code>FtpDownloadTests#Download_MissingParent_FailsBeforeConnect</code> 통과, 보조 <code>Download_ParentIsAFile_FailsBeforeConnect</code> 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A43</b> 원격 파일 보존</summary>
+  <p><code>Upload_UploadOrRenameFailure_KeepsRemoteFile</code> 2행 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A44</b> 임시 이름 정리</summary>
+  <p><code>Upload_Failure_DeletesTempOrAppendsDeleteError</code> 4행 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A45</b> 로컬 임시 파일</summary>
+  <p><code>FtpDownloadTests#Download_TempFileNamingAndCleanup</code> 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A47</b> 로컬 파일 보존</summary>
+  <p><code>Download_Failure_KeepsLocalFile</code> 3행 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A48</b> 로컬 임시 파일 정리</summary>
+  <p><code>Download_Failure_KeepsLocalFile</code>의 <code>TempFiles</code> 비어 있음 단언 3행과 <code>Download_Failure_AppendsDeleteError</code>(임시 파일을 읽기 전용으로 바꿔 지우기 실패, <code>newGuid</code> 고정, 메시지가 <code>...426 transfer aborted; temporary file &lt;tmp&gt;\~ftp-00000000000000000000000000000001.tmp could not be deleted: </code>로 시작) 통과. 표의 시험 이름과 실제 이름이 다르다.</p>
+</details>
+<details>
+  <summary><b>R01-A49</b> 받는 동안 생긴 파일</summary>
+  <p><code>Download_FileAppearsDuringTransfer_FailsWithoutChangingIt</code> 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A50</b> 빈 내용</summary>
+  <p><code>Upload_EmptyContent_UploadsZeroBytes</code> 2행 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A51</b> 올리기 결과</summary>
+  <p><code>Upload_ReturnsFullPathAndSize</code> 6행 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A52</b> 폴더인 <code>localPath</code></summary>
+  <p><code>Download_LocalPathIsDirectory_FailsBeforeConnect</code> 2행 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A54</b> 없는 로컬 파일</summary>
+  <p><code>Upload_MissingLocalFile_FailsBeforeConnect</code> 통과. 보조로 <code>Upload_LockedLocalFile_FailsWithReadErrorAfterConnect</code>(잠긴 파일, 접속 뒤 <code>localPath could not be read: </code>)도 통과.</p>
+</details>
+<details>
+  <summary><b>R01-A58</b> 등록한 이름</summary>
+  <p><code>FtpCommonTests#InstanceCaseDiffers_ErrorUsesRegisteredName</code> 3행 통과.</p>
+</details>
+
+<h2>측정</h2>
+<table>
+  <tr><th>실행</th><th>걸린 시간</th><th>결과</th></tr>
+  <tr><td><code>dotnet build Biz.Bizadm.MCP.ToolKit.slnx --no-incremental</code>(차수 2)</td><td>4.75초(처음 한 번은 1.74초)</td><td>경고 0개, 오류 0개, 끝 코드 0</td></tr>
+  <tr><td><code>dotnet test tests/Biz.Bizadm.MCP.ToolKit.Tests/Biz.Bizadm.MCP.ToolKit.Tests.csproj</code></td><td>3초</td><td>전체 903개: 통과 892, 실패 0, 건너뜀 11(Windows 저장소 공간 Tool의 비Windows 시험), 끝 코드 0</td></tr>
+  <tr><td>같은 명령 <code>--no-build --filter "FullyQualifiedName~Biz.Bizadm.MCP.ToolKit.Tests.Ftp"</code></td><td>2초</td><td>FTP 시험 176개: 통과 176, 실패 0, 건너뜀 0, 끝 코드 0</td></tr>
+  <tr><td>같은 명령 <code>--no-build --filter "FullyQualifiedName~Biz.Bizadm.MCP.ToolKit.Tests.Ftp&amp;(Name~Download_|Name~Upload_)"</code>(영향받는 시험, <code>--logger "console;verbosity=normal"</code>)</td><td>0.3초</td><td>52개: 통과 52, 실패 0, 건너뜀 0</td></tr>
+  <tr><td><code>grep</code> 5개(<code>R01-A36</code> 순서 1·3·4·5와 옵션 표 읽기)</td><td>1초 미만</td><td>190·199·245행, 224행, 2045~2048행, 245·2039행, 옵션 표 215~221행 7행(<code>NameEncoding</code> 220행)</td></tr>
+  <tr><td>실제 MCP 호출(차수 3): <code>ftp_list_instances</code>(<code>Auto</code>일 때와 <code>Utf8</code>로 바꾼 뒤), <code>ftp_list_directory</code>(생략·절대·상대·역슬래시·<code>..</code>·없는 폴더·있는 파일·없는 인스턴스·<code>;</code> 경로), <code>ftp_download_file</code>(작은 파일, <code>localPath</code> 있음·없음·<code>overwrite</code>, 폴더·없는 상위 폴더·없는 원격 파일, 5MiB 초과), <code>ftp_upload_file</code>(<code>content</code>·<code>contentBase64</code>·빈 값·<code>localPath</code>·덮어쓰기·없는 상위 폴더·7바이트·상대 경로·한글 이름)</td><td>재지 않음</td><td>결과는 위 "차수 3" 상자와 판정 표에 적었다. 첫 목록 호출은 설정의 비밀번호 문제로 <code>FTP 'InspienFileServer' list failed: 530 Login incorrect.</code>였고 계정을 고친 뒤 성공했다. 서버의 <code>LIST</code> 응답 시각이 UTC로 보였다(한국 시각 09시대에 올린 파일의 <code>modified</code>가 00시대).</td></tr>
+  <tr><td>진단용: 스크래치 <code>localerrdiag2</code>, <code>v2bytesdiag</code> <code>dotnet run</code>(MCP 검증 아님)</td><td>각 몇 초</td><td>받기 flush·올리기 읽기 오류 4건이 기대한 <code>localPath could not be written/read: ...</code>, 정상 받기·올리기(300KiB, 0바이트) 바이트 일치</td></tr>
+</table>
+
+<h2>확인하지 못한 것</h2>
+<ul>
+  <li>실제 FTP 서버의 서버 접속·명령 기록(로그)을 보지 못했다. 이 기록이 필요한 <code>R01-A3</code>, <code>A9</code>, <code>A10</code>, <code>A15</code>(<code>LIST -a</code>), <code>A40</code>, <code>A41</code>, <code>A60</code>, <code>A62</code>, <code>A63</code>, 그리고 경로 바이트를 보는 <code>A27</code>, <code>A28</code>(앞 행), <code>A29</code>는 실제 서버 부분이 미확인이다. 서버가 파일 이름을 UTF-8로 저장했는지 다른 FTP 클라이언트로 대조하지 못했다. 서버가 준 목록 시각 원문과 <code>modified</code>를 직접 견주지 못했다(<code>R01-A16</code>).</li>
+  <li>갖추지 못한 종류의 서버: FEAT에 UTF8을 알리는 서버, CP949 이름을 쓰는 서버, 접속 인코딩으로 디코딩할 수 없는 바이트의 이름을 가진 파일이 있는 서버(<code>R01-A30</code>), 듣지 않는 포트로 등록한 인스턴스(<code>R01-A32</code>의 연결 실패 행). 시험 안에 가짜 FTP 서버를 두지 않았다(<code>D01_07</code>).</li>
+  <li>MCP 도구 경로: 차수 3의 실제 서버 결과는 모두 실제 <code>mcp__Bizadm_MCP__ftp_*</code> 호출로 얻었다. 단위 시험과 README 검색 결과는 직접 실행한 것이고, 차수 2의 진단용 호출(<code>localerrdiag2</code>, <code>v2bytesdiag</code>)은 MCP 검증이 아니다.</li>
+  <li>차수 2에서 고친 받기 flush·올리기 원본 읽기 오류 경로는 단위 시험(가짜 세션)을 지나지 않아 시험 코드로는 확인하지 못했다. 진짜 FluentFTP와 가짜 서버를 쓴 진단용 직접 호출로만 확인했고, 코드와 라이브러리 디컴파일을 읽어 맞춘 것이다.</li>
+  <li>가짜 세션은 FluentFTP의 실제 동작을 대신하지 않는다. <code>FluentFtpSession</code>(<code>LIST</code> 거부 때 <code>LastReply</code> 확인, <code>DownloadStream</code> 실패 결과 확인, <code>UploadStream</code> 인자)은 코드를 읽어 태스크 "위험"이 말한 점을 지키는 것까지만 확인했고 실행으로는 확인하지 못했다.</li>
+</ul>
+
+<h2>환경과 남긴 것</h2>
+<details>
+  <summary>확인한 환경, 끝난 뒤의 상태</summary>
+  <ul>
+    <li>Windows 11, .NET SDK 11.0.100(대상 <code>net10.0</code>), 저장소 <code>Biz.Bizadm.MCP.ToolKit</code> 브랜치 <code>dev</code>, 커밋 <code>49281bd</code>와 커밋하지 않은 FTP 구현 파일.</li>
+    <li>구현 코드와 시험 코드는 고치지 않았다. 시험이 만든 임시 폴더는 시험이 스스로 지운다.</li>
+    <li>차수 3: 이 차수의 문서 작업에서는 실제 FTP 서버에 접속하지 않고 이미 얻은 실제 MCP 호출 기록만 썼다. 서버·빌드 환경과 남은 시험 파일 7개는 위 "차수 3" 상자에 적었다.</li>
+    <li>차수 2까지: 실제 FTP 서버에는 접속하지 않았다. 진단용 프로그램은 127.0.0.1의 임시 포트에 가짜 서버를 띄우고 스크래치 폴더의 임시 폴더만 썼으며, 끝에 지웠다.</li>
+  </ul>
+</details>
+
+<h2>앞 차수</h2>
+<ul>
+  <li>차수 2(2026-12-10): 통과 31, 미달 0, 미확인 18. 구현 후 검토 1회차 지적을 고친 뒤 다시 확인했고 차수 1과 판정이 같았다. 차수 3과 달라진 것은 실제 서버 증거로 <code>R01-A11</code>, <code>R01-A17</code>, <code>R01-A25</code>가 미확인에서 통과로 바뀐 것이다.</li>
+  <li>차수 1(2026-12-10): 통과 31, 미달 0, 미확인 18. 단위 시험 903개 중 892 통과·11 건너뜀, FTP 시험 176개 통과, README 검색 5개 통과. 차수 2와 판정이 같고, 달라진 것은 구현 후 검토 1회차 지적을 고친 코드·README·계약 상태뿐이다.</li>
+</ul>
+
+</body>
+</html>

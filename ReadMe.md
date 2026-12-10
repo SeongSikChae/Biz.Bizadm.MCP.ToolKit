@@ -187,6 +187,43 @@ builder.Services.AddMcpServer()
 - 리다이렉트를 따라가지 않는다. http→https로 리다이렉트하는 피드는 https 주소로 등록한다.
 - service index는 인스턴스마다 처음 호출할 때 읽어 프로세스 수명 동안 캐시한다(실패는 캐시하지 않음). 피드 주소가 바뀌면 재시작한다.
 
+### FTP Tool 등록
+
+평문 FTP 서버를 여러 개 등록하고 폴더 목록 조회와 파일 내려받기·올리기를 한다. FTPS와 SFTP는 지원하지 않는다.
+
+```csharp
+using Biz.Bizadm.MCP.ToolKit.Ftp;
+
+builder.Services.AddMcpServer()
+    .WithHttpTransport()
+    .WithFtpTools(o =>
+    {
+        o.Instances.Add(new FtpInstance
+        {
+            Name = "device",
+            Host = "ftp.example.com",
+            User = "<user>",
+            Password = "<password>",
+            NameEncoding = FtpNameEncoding.Cp949,
+            Description = "장비 파일 서버",
+        });
+    });
+```
+
+| 옵션(`FtpInstance`) | 설명 |
+| --- | --- |
+| `Name` | 인스턴스 이름. Tool의 `instance` 인자 값(대소문자 무시). 비거나 중복이면 `ArgumentException` |
+| `Host` | FTP 서버 호스트 이름 또는 IP 주소. 비거나 제어 문자가 있거나 호스트 이름으로 쓸 수 없으면 `ArgumentException` |
+| `Port` | 접속 포트(선택, 1~65535). 없으면 21 |
+| `User` | 로그인 사용자. 비거나 제어 문자가 있으면 `ArgumentException` |
+| `Password` | 로그인 비밀번호. 비거나 제어 문자가 있으면 `ArgumentException`. 오류 메시지·결과에 노출하지 않는다 |
+| `NameEncoding` | 원격 경로와 목록 이름의 인코딩(선택, `Utf8` 또는 `Cp949`). 없으면 접속할 때 서버가 FEAT로 UTF8을 알리면 UTF-8, 알리지 않으면 ASCII |
+| `Description` | 용도 설명(선택). `ftp_list_instances`에 노출된다 |
+
+- 인스턴스는 1개 이상 등록해야 하며 기본 인스턴스는 없다. `ftp_list_instances` 외 모든 호출에 `instance`가 필요하다.
+- 비밀번호 암복호는 소비 서버 책임이다.
+- 비밀번호는 평문 FTP로 서버에 전송된다. 내부망 서버에서만 쓴다.
+
 ## 제공 Tool
 
 | 분류 | Tool 클래스 | 등록 방법 | Tool 수 |
@@ -205,6 +242,7 @@ builder.Services.AddMcpServer()
 | GitHub rate limit (REST) | `Tools.GitHub.GitHubRateLimitTools` | `WithGitHubTools(...)` | 1 |
 | GitHub 마일스톤 (REST) | `Tools.GitHub.GitHubMilestoneTools` | `WithGitHubTools(...)` | 5 |
 | NuGet 피드 (REST) | `Tools.NuGet.NuGetTools` | `WithNuGetTools(...)` | 8 |
+| FTP | `Tools.Ftp.FtpTools` | `WithFtpTools(...)` | 4 |
 
 각 Tool 명세의 표기:
 
@@ -2010,6 +2048,41 @@ NuGet Server API v3를 직접 호출한다. 리소스 주소는 service index의
 - 패키지·버전·registration page가 없으면(404) `NuGet '{instance}' package '{id}' was not found.` 등으로 알린다.
 - 시간 제한(읽기·unlist·relist 100초, push 10분): `... timed out after {n}s.` 응답 본문은 50MB까지 받는다.
 - JSON 오류: `... returned invalid JSON: ...`(중복 키 포함), 구조가 다르면 `... returned unexpected JSON: ...`.
+
+### FTP — `Tools.Ftp.FtpTools`
+
+평문 FTP 서버의 폴더 목록을 보고 파일을 내려받고 올린다. `ftp_list_instances` 외에는 `instance`가 필수다(인스턴스 이름, 대소문자 무시). 요청마다 접속해 끝나면 닫는다.
+
+| Tool | 파라미터 | 힌트 | 반환 |
+| --- | --- | --- | --- |
+| `ftp_list_instances` | - | 읽기 전용 · 멱등 | `[{name, description, host, port, nameEncoding}]`(`nameEncoding`은 `Utf8`·`Cp949`·`Auto`, 사용자·비밀번호는 없음) |
+| `ftp_list_directory` | `remotePath` | 읽기 전용 · 멱등 · 외부 접근 | `[{name, path, type, size, modified}]`(`.`·`..` 제외, 서버가 준 순서) |
+| `ftp_download_file` | `remotePath`(필수), `localPath`, `overwrite`(기본 false) | 쓰기 · 멱등 · 파괴적 · 외부 접근 | `{savedPath, text}` 또는 `{savedPath, contentBase64}` 또는 `{text}` 또는 `{contentBase64}` |
+| `ftp_upload_file` | `remotePath`(필수), `content`·`contentBase64`·`localPath`(정확히 하나), `overwrite`(기본 false) | 쓰기 · 파괴적 · 외부 접근 | `{remotePath, size}` |
+
+- `remotePath`는 `/`를 구분자로 쓰는 원격 경로다. `/`로 시작하지 않으면 로그인한 뒤의 기본 폴더 기준이다. `ftp_list_directory`에서 생략하면 그 기본 폴더를 본다. `\`는 `/`로 바꾸고, 잇단 `/`와 앞뒤 스페이스·끝의 `/`는 정리한다. `.`·`..` 조각은 풀지 않고 서버에 그대로 보낸다. 경로에 제어 문자, `%`, `;`, `|`, U+007F, U+202A~U+202E, U+2066~U+2069가 있으면 서버에 보내지 않고 오류다.
+- `instance`·`remotePath`·`localPath`는 비었거나 스페이스만 있으면 주지 않은 것으로 본다. `content`·`contentBase64`는 빈 문자열도 준 것으로 본다(0바이트 파일).
+- `localPath`는 MCP 서버 호스트의 절대 로컬 경로다. Windows는 드라이브 경로(`C:\...`, `C:/...`)만, 그 밖의 OS는 `/`로 시작하는 경로(`//` 시작 제외)만 받는다. UNC·장치 경로는 거부한다.
+- 크기 상한은 5MiB(5,242,880바이트)다. 내려받기는 `localPath` 없이 받을 때 파일이 상한을 넘으면 오류이고, `localPath`가 있으면 상한 없이 저장한다. 올리기는 `content`·`contentBase64`의 바이트가 상한을 넘으면 오류이고, `localPath` 파일은 상한이 없다.
+- `ftp_download_file`은 5MiB 이하이고 바이트 전체가 엄격한 UTF-8이면 `text`, 아니면 `contentBase64`(base64)로 내용을 돌려준다. `localPath`를 주면 `savedPath`(정규화한 경로)도 돌려준다. 상한을 넘는 파일은 `savedPath`만 돌려준다.
+- `ftp_upload_file`의 `content`는 BOM 없는 UTF-8 바이트로 올린다. `overwrite`가 false(생략)인데 서버에 파일이 있으면 오류다. 서버의 상위 폴더가 없어도 오류이며 폴더를 만들지 않는다.
+- `NameEncoding`을 `Utf8`이나 `Cp949`로 정하면 그 인코딩으로 원격 경로와 목록 이름을 다룬다. 정하지 않으면 접속할 때 서버가 FEAT로 UTF8을 알리면 UTF-8, 알리지 않으면 ASCII로 다룬다. 그 접속의 인코딩으로 나타낼 수 없는 문자가 `remotePath`에 있으면 서버에 보내지 않고 오류다.
+- 임시 이름: 올리기는 `remotePath`와 같은 폴더에 `<파일 이름>.<GUID 32자 16진수>.tmp`로 올린 뒤 `remotePath`로 이름을 바꾼다. 기존 파일은 먼저 지우지 않는다. 내려받기는 `localPath`와 같은 폴더에 `~ftp-<GUID 32자 16진수>.tmp`를 새로 만들어 받은 뒤 `localPath`로 옮긴다. 실패하면 임시 파일을 지우고, 지우기도 실패하면 원래 오류 뒤에 `; temporary file <임시 경로> could not be deleted: <요약>`을 덧붙인다.
+
+오류(모두 `isError: true` 결과로 반환, 비밀번호는 넣지 않는다):
+
+- 서버에 접속하지 않고 나는 오류:
+  - `instance is required. Registered instances: <이름>, ...`, `Unknown FTP instance '<이름>'. Registered instances: <이름>, ...`
+  - `localPath must be an absolute local file path; UNC and device paths are not allowed.`
+  - `remotePath is required.`(`ftp_download_file`·`ftp_upload_file`)
+  - `ftp_download_file`: `localPath is a directory.`, `localPath already exists. Set overwrite=true to replace it.`, `localPath could not be written: <예외 메시지>`(상위 폴더가 없을 때)
+  - `ftp_upload_file`: `Provide exactly one of content, contentBase64, or localPath.`, `content exceeds 5242880 bytes.`, `contentBase64 is not valid base64.`, `contentBase64 exceeds 5242880 bytes.`, `localPath was not found: <localPath>`
+- 접속한 뒤 나는 오류:
+  - `FTP '<인스턴스>' <동작> <remotePath> failed: <요약>`. `<동작>`은 `list`·`download`·`upload`, `<인스턴스>`는 등록한 이름이다. 서버가 거부했으면 `<응답 코드> <응답 문구>`, 서버 응답 없이 실패했으면(연결 실패, 시간 초과, 거부 문자) 예외 메시지다. `ftp_list_directory`에서 `remotePath`를 생략했으면 `FTP '<인스턴스>' list failed: <요약>`이다.
+  - `remotePath cannot be encoded in <UTF-8|CP949|ASCII>.`
+  - `ftp_download_file`: `localPath could not be written: <예외 메시지>`(임시 파일 쓰기·옮기기 실패, 읽기 전용·잠긴 기존 파일 포함)
+  - `ftp_download_file`: `FTP '<인스턴스>' download <remotePath> failed: file is larger than 5242880 bytes. Provide localPath to save on the MCP server host.`, 받는 동안 `localPath`에 파일이 생겼을 때 `localPath already exists. Set overwrite=true to replace it.`
+  - `ftp_upload_file`: `localPath could not be read: <예외 메시지>`, `FTP '<인스턴스>' upload <remotePath> failed: remote file already exists. Set overwrite=true to replace it.`, `FTP '<인스턴스>' upload <remotePath> failed: remote directory does not exist.`
 
 ## 빌드·테스트
 
