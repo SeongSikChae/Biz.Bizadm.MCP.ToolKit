@@ -224,6 +224,16 @@ builder.Services.AddMcpServer()
 - 비밀번호 암복호는 소비 서버 책임이다.
 - 비밀번호는 평문 FTP로 서버에 전송된다. 내부망 서버에서만 쓴다.
 
+### 코드 의미 분석 호스트 운영 조건
+
+코드 의미 분석 Tool(`code_find_references`, `code_symbol_info`, `code_semantic_list_roots`)은 등록한 솔루션을 `MSBuildWorkspace`로 엽니다. 이 Tool을 돌리는 호스트는 아래 조건을 갖춰야 합니다.
+
+- 서버 프로세스의 `PATH`에서 `dotnet`을 찾을 수 있어야 한다. `MSBuildWorkspace`가 솔루션을 열 때 BuildHost를 `dotnet`으로 띄우며, `PATH`에서 `dotnet`을 빼면 열기가 `dotnet.exe`를 시작하지 못해 예외로 끝난다.
+- 열려는 솔루션에 맞는 .NET SDK가 설치돼 있어야 한다. 솔루션 폴더의 `global.json`이 요구하는 SDK가 없으면 열기가 예외로 끝난다.
+- 호스트를 단일 파일(`PublishSingleFile`)로 게시하면 BuildHost DLL이 파일에 묶여 열기가 실패하므로 `-p:IncludeAllContentForSelfExtract=true`를 더해야 한다. 프레임워크 종속 빌드·게시는 별도 설정 없이 `BuildHost-net472`·`BuildHost-netcore` 폴더가 출력에 따라온다.
+- 미확인: 서비스 계정으로 실행한 호스트의 `PATH`에서 `dotnet`을 찾는지는 확인하지 못했다.
+- 미확인: .NET SDK가 설치되지 않은 PC에서의 동작은 확인하지 못했다. 설치되지 않은 SDK를 `global.json`으로 요구하게 흉내 내어서만 확인했다.
+
 ## 제공 Tool
 
 | 분류 | Tool 클래스 | 등록 방법 | Tool 수 |

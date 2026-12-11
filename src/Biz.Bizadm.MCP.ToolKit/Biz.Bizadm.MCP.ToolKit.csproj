@@ -25,6 +25,8 @@
   <ItemGroup>
     <PackageReference Include="FluentFTP" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" PrivateAssets="none" />
     <PackageReference Include="Microsoft.Management.Infrastructure" />
     <PackageReference Include="ModelContextProtocol" />
     <PackageReference Include="NuGet.Versioning" />

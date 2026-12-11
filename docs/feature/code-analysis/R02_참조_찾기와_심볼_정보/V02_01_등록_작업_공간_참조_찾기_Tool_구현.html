@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>V02_01 등록·작업 공간·참조 찾기 Tool 구현</title>
+<style>
+  body { font-family: "Malgun Gothic", sans-serif; max-width: 960px; margin: 32px auto; padding: 0 16px; color: #1f2933; line-height: 1.6; }
+  h1 { font-size: 22px; margin-bottom: 12px; }
+  h2 { font-size: 16px; margin-top: 32px; border-bottom: 1px solid #d9dee4; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border: 1px solid #d9dee4; padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f5f7; white-space: nowrap; }
+  .pass { color: #0b7a3b; font-weight: 600; white-space: nowrap; }
+  .fail { color: #b42318; font-weight: 600; white-space: nowrap; }
+  .skip { color: #8a6100; font-weight: 600; white-space: nowrap; }
+  .summary { border: 1px solid #d9dee4; border-left: 6px solid #0b7a3b; background: #f7faf8; padding: 12px 16px; margin: 12px 0 20px; }
+  .summary.bad { border-left-color: #b42318; background: #fdf6f5; }
+  .summary.warn { border-left-color: #8a6100; background: #fdfaf2; }
+  .summary p { margin: 4px 0; }
+  .counts span { display: inline-block; margin-right: 16px; }
+  .meta { width: auto; font-size: 13px; color: #52606d; }
+  .meta th, .meta td { border: none; padding: 2px 12px 2px 0; background: none; }
+  details { border: 1px solid #d9dee4; border-radius: 4px; margin: 8px 0; padding: 0 12px; }
+  details[open] { padding-bottom: 8px; }
+  summary { cursor: pointer; padding: 8px 0; font-size: 14px; }
+  summary b { margin-right: 8px; }
+  details p, details li { font-size: 14px; }
+  figure { margin: 12px 0; }
+  figure img { max-width: 100%; border: 1px solid #d9dee4; }
+  figcaption { font-size: 13px; color: #52606d; }
+</style>
+</head>
+<body>
+
+<h1>V02_01 등록·작업 공간·참조 찾기 Tool 구현</h1>
+
+<div class="summary warn">
+  <p><strong>이 태스크가 맡은 수용 기준 45개 가운데 40개가 통과했고 미달은 없다. 나머지 5개(R02-A5·A13·A14·A32·A40)는 두 Tool을 모두 다루는 기준이라 찾기 쪽만 확인되어 이 보고서에서는 "미확인(심볼 정보 쪽은 T02_02)"으로 두며, 이 다섯은 V02_02에서 통과로 판정되었다. 차수 2(구현 후 검토 1회차 고침 뒤)에서 고친 코드(작업 공간 열 때 문서 고정, 갈아 끼울 때 문서 읽기)가 닿는 통과 기준 16개를 다시 확인했고 모두 그대로 통과했다. 차수 3(100MiB 넘는 문서 파일을 읽기 실패로 다루도록 고친 뒤)에서 같은 16개를 다시 확인했고 모두 통과했다. 빌드(경고 0·오류 0), <code>CodeSemantic</code> 시험 132개(실패 0)와 전체 시험 1155개(통과 1143·건너뜀 12·실패 0)가 통과했다.</strong></p>
+  <p class="counts"><span class="pass">통과 40</span><span class="fail">미달 0</span><span class="skip">미확인 5</span></p>
+  <p>정해야 할 것: 아래 "정해야 할 것" 13건(차수 1의 10건 가운데 2·8번을 고친 코드에 맞춰 바꿨고 9·10번은 해소로 표시, 차수 2에서 3건 더함, 차수 3에서 13번을 해소로 표시하고 구현이 고른 것으로 "100MiB 넘는 문서는 <code>warnings</code> 없이 다뤄짐"을 더함). 사용자가 새로 정할 것은 없다. 구현이 고른 것은 11번(체크섬 알고리즘), 12번(BOM만 있는 파일), 13번의 마지막 줄(100MiB 넘는 문서를 <code>warnings</code>로 알리지 않음. 열 때 이미 넘은 문서의 쓰는 곳은 결과에서 빠지고, 열린 뒤에 넘은 문서는 옛 글의 쓰는 곳이 남음)이다.</p>
+  <p>검증 경로: 단위 테스트(실제 MCP 호출 아님). 모든 확인은 시험 안에서 <code>CodeSemanticTools</code>의 메서드를 직접 부르거나 <code>dotnet</code> 명령을 직접 실행한 것이며, 실제 <code>mcp__</code> 도구 호출로 확인한 것은 없다. 정해야 할 것 12·13번의 <code>FileTextLoader</code> 동작은 저장소 밖에 만든 진단용 콘솔 프로그램을 직접 실행해 확인했다(진단용 직접 실행, MCP 검증 아님).</p>
+</div>
+
+<table class="meta">
+  <tr><th>태스크</th><td>T02_01</td></tr>
+  <tr><th>확인한 날짜</th><td>2026-12-11</td></tr>
+  <tr><th>확인한 커밋</th><td>c3968c0 + 작업 트리(T02_01·T02_02·T02_03 구현과 구현 후 검토 1회차 고침 둘은 아직 커밋되지 않음)</td></tr>
+  <tr><th>차수</th><td>3</td></tr>
+</table>
+
+<h2>판정</h2>
+<table>
+  <tr><th>ID</th><th>기준</th><th>결과</th><th>근거</th></tr>
+  <tr><td>R02-A5</td><td>등록 뒤 첫 호출 전에는 열기가 없고, 첫 호출이 연 작업 공간의 결과를 돌려준다</td><td class="skip">미확인(심볼 정보 쪽은 T02_02)</td><td>찾기 쪽: 호출 전 <code>OpenCount</code> 0·<code>IsLoaded</code> false, 호출 뒤 1·true이고 응답이 R-A와 같았다. 심볼 정보 쪽 시험은 T02_02 몫이다.</td></tr>
+  <tr><td>R02-A13</td><td>프로젝트 하나가 로딩 실패해도 다른 프로젝트의 결과가 있고 <code>warnings</code>에 실패 진단 메시지가 하나씩 있다</td><td class="skip">미확인(심볼 정보 쪽은 T02_02)</td><td>찾기 쪽: <code>total</code> 1(<code>Lib/Api.cs</code> 10줄 36열), 기대 진단 메시지마다 같은 문자열이 정확히 하나, <code>Bad/Bad.csproj</code> 절대 경로 문자열 하나, 항목 수는 기대 메시지 수 + 1이었다.</td></tr>
+  <tr><td>R02-A14</td><td>열기가 예외로 끝나는 루트와 대상 문서가 없는 루트가 <code>McpException</code>으로 실패하고 메시지에 루트 이름이 있다</td><td class="skip">미확인(심볼 정보 쪽은 T02_02)</td><td>찾기 쪽: <code>missing</code>·<code>empty</code> 둘 다 정확히 <code>McpException</code>이고 메시지에 루트 이름이 있었으며, <code>missing</code>은 따로 연 작업 공간의 <code>FileNotFoundException</code> 메시지가 그대로 들어 있었다.</td></tr>
+  <tr><td>R02-A32</td><td>복원되지 않은 프로젝트가 든 솔루션의 <code>warnings</code>에 그 프로젝트 파일 절대 경로 문자열이 하나 있다</td><td class="skip">미확인(심볼 정보 쪽은 T02_02)</td><td>찾기 쪽: <code>total</code> 1(<code>Nr/Use.cs</code> 9줄 37열), <code>warnings</code>가 정확히 1개이고 <code>Nr/Nr.csproj</code> 절대 경로를 담았다.</td></tr>
+  <tr><td>R02-A40</td><td>로딩 실패·복원 안 된 프로젝트가 없는 루트의 응답에 <code>warnings</code> 키가 없다</td><td class="skip">미확인(심볼 정보 쪽은 T02_02)</td><td>찾기 쪽: R-A 호출의 응답 최상위에 <code>warnings</code> 키가 없었다.</td></tr>
+  <tr><td>R02-A2</td><td>등록 옵션이 <code>C02-E1</code> 제약을 어기면 <code>C02-I1</code> 오류 표의 예외로 실패한다</td><td class="pass">통과</td><td>오류 행 11개는 정확히 <code>ArgumentException</code>, <code>builder</code>·<code>configure</code> null은 <code>ArgumentNullException</code>, 정상 행(<code>.sln</code>·<code>.csproj</code>·<code>.SLNX</code>) 3개는 예외 없음.</td></tr>
+  <tr><td>R02-A6</td><td><code>Configuration</code>으로 준 구성에서 켜진 <code>#if</code> 구간의 쓰는 곳만 결과에 있다</td><td class="pass">통과</td><td><code>"Release"</code>·<code>"Foo"</code>는 <code>total</code> 1(<code>Cfg.cs</code> 13줄 9열만), <code>""</code>·null은 <code>total</code> 2(10·11줄).</td></tr>
+  <tr><td>R02-A7</td><td>파일이 바뀌지 않은 동안 두 번째 이후 호출에서 열기가 일어나지 않는다</td><td class="pass">통과</td><td>R-A 호출 세 번의 응답이 모두 R-A와 같고 <code>OpenCount</code> 1. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A8</td><td>열기 전에 겹쳐 부른 호출이 모두 결과를 받고 열기는 한 번이다</td><td class="pass">통과</td><td><code>WaiterCount</code> 3을 확인한 뒤 열기를 풀었더니 셋 모두 R-A와 같은 응답, <code>OpenCount</code> 1. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A9</td><td>연 뒤 문서에 쓰는 곳을 더해 저장하면 다음 호출에 반영되고 다시 열지 않는다</td><td class="pass">통과</td><td><code>total</code> 5, 더한 줄(<code>int added = Api.Target(7);</code>) 하나, <code>OpenCount</code> 1. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A10</td><td>연 뒤 프로젝트 파일에 전처리 기호를 더하면 그 기호로 켜진 구간의 쓰는 곳이 나온다</td><td class="pass">통과</td><td>첫 응답 <code>total</code> 1(9줄), 둘째 응답 <code>total</code> 2(9·11줄), <code>OpenCount</code> 2. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A11</td><td>연 뒤 솔루션 파일에 프로젝트를 더하면 그 프로젝트의 쓰는 곳이 나온다</td><td class="pass">통과</td><td>둘째 응답 <code>total</code> 5, <code>files</code>가 <code>App/Caller.cs</code>, <code>Extra/Late.cs</code>(5줄 44열), <code>Lib/Use.cs</code> 순, <code>OpenCount</code> 2. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A12</td><td>한 호출의 결과는 스냅숏을 얻은 뒤 바뀐 문서 글을 따르지 않는다</td><td class="pass">통과</td><td>스냅숏 뒤에 두 파일을 바꾼 상태에서 스냅숏으로 만든 응답은 <code>total</code> 5이고 <code>Target(8)</code>·<code>Target(9)</code>가 없었으며, 새 호출은 <code>total</code> 7이고 둘 다 있었다. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A15</td><td>이름이 같은 다른 심볼(오버로드, 다른 형식의 같은 이름 멤버)이 결과에 섞이지 않는다</td><td class="pass">통과</td><td><code>Target(int)</code>는 R-A, <code>Target(string)</code>은 <code>Use.cs</code> 9줄 24열 하나, <code>Other.Target</code>은 <code>Use.cs</code> 10줄 33열 하나.</td></tr>
+  <tr><td>R02-A16</td><td>프로젝트 참조로 쓰는 다른 프로젝트의 쓰는 곳이 결과에 있다</td><td class="pass">통과</td><td><code>App/Caller.cs</code> 항목이 있고 5줄 44열이었다.</td></tr>
+  <tr><td>R02-A17</td><td>선언 위치로 부른 결과와 쓰는 곳 위치로 부른 결과가 같다</td><td class="pass">통과</td><td>12줄 23열과 <code>Use.cs</code> 7줄 25열의 응답이 같고 R-A와도 같았다.</td></tr>
+  <tr><td>R02-A18</td><td>대상 프레임워크가 둘인 프로젝트의 쓰는 곳이 한 번씩만 나온다</td><td class="pass">통과</td><td><code>Plain</code>: <code>total</code> 3, <code>Over.cs</code> 18줄 36열·18줄 47열·20줄 38열.</td></tr>
+  <tr><td>R02-A19</td><td>루트 밖·소스 생성기·bin·obj 아래 문서의 쓰는 곳이 <code>files</code>에 없고 <code>excluded</code>가 이유별 수와 같다</td><td class="pass">통과</td><td><code>files</code>가 <code>Lib/Ctx.cs</code>, <code>Lib/Use.cs</code>, <code>Lib/src/bin/Helper.cs</code>, <code>total</code> 5, <code>outsideRoot</code> 4, <code>generated</code>가 4 + S(S는 따로 연 작업 공간에서 센 소스 생성기 문서 위치 수, 1 이상), <code>metadata</code> 0.</td></tr>
+  <tr><td>R02-A20</td><td>쓰는 곳이 없는 심볼은 오류 없이 <code>total</code> 0이다</td><td class="pass">통과</td><td>응답이 <code>{"total":0,"truncated":false,"files":[],"excluded":{...0,0,0}}</code>와 같았다.</td></tr>
+  <tr><td>R02-A21</td><td><code>limit</code>과 <code>total</code>·<code>truncated</code> 동작</td><td class="pass">통과</td><td><code>bulk</code>(150건) limit 10/150/100은 10·100·100개, <code>total</code> 150, <code>truncated</code> true. <code>main</code>(4건) limit 3은 앞 3개와 true, 4·10은 4개와 false.</td></tr>
+  <tr><td>R02-A22</td><td><code>limit</code> 기본값과 범위 맞춤</td><td class="pass">통과</td><td>생략·0·-5·1·100·101·1000이 25·1·1·1·100·100·100개를 넣었고 <code>total</code>은 늘 150, <code>truncated</code>는 늘 true.</td></tr>
+  <tr><td>R02-A23</td><td>50,000자를 넘는 응답을 넘기 직전까지만 넣고 한 건을 더 넣으면 넘는다</td><td class="pass">통과</td><td><code>limit</code> 100 응답이 50,000자 이하, <code>total</code> 90, <code>truncated</code> true, 넣은 수 n&lt;90. <code>limit</code>=n 응답이 같은 문자열이고 한 건 더하면 50,000자 초과.</td></tr>
+  <tr><td>R02-A29</td><td><code>code_semantic_list_roots</code>가 루트마다 이름·설명만 돌려주고 열기를 일으키지 않는다</td><td class="pass">통과</td><td>배열 2개, 키는 <code>name</code>·<code>description</code> 둘뿐, <code>main</code>은 "메인", <code>second</code>는 null, 응답에 솔루션 폴더 이름·<code>Release</code> 없음, 두 루트 <code>OpenCount</code> 0·<code>IsLoaded</code> false.</td></tr>
+  <tr><td>R02-A30</td><td>연 뒤 .cs 목록 범위에 새 <code>.cs</code>를 만들면 다음 호출에 쓰는 곳이 나온다</td><td class="pass">통과</td><td><code>total</code> 5, <code>Lib/Extra2.cs</code> 포함, <code>OpenCount</code> 2. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A31</td><td>연 뒤 쓰는 곳이 있는 문서 파일을 지우면 다음 호출에 그 쓰는 곳이 없다</td><td class="pass">통과</td><td><code>total</code> 1, <code>files</code>는 <code>App/Caller.cs</code> 하나, <code>OpenCount</code> 2. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A33</td><td>연 뒤 복원하면 다음 호출에서 패키지 형식이 해석되고 <code>warnings</code>가 없다</td><td class="pass">통과</td><td><code>name=Humanize</code> 호출이 <code>total</code> 1(<code>Nr/Use.cs</code> 7줄 49열), <code>warnings</code> 없음, <code>OpenCount</code> 2. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A34</td><td>열기 실패한 루트에서 원인을 없애면 다음 호출이 결과를 돌려준다</td><td class="pass">통과</td><td>첫 호출은 루트 이름 <code>late</code>가 든 <code>McpException</code>, 그 뒤 <code>IsLoaded</code> false·<code>OpenCount</code> 1. <code>Basic.slnx</code>를 쓴 뒤 둘째 호출은 R-A와 같고 <code>OpenCount</code> 2. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A35</td><td><code>files</code>와 <code>references</code>가 결과 순서다</td><td class="pass">통과</td><td><code>files</code>가 <code>O/B.cs</code>, <code>O/Z.cs</code>, <code>O/_u.cs</code>, <code>O/a.cs</code> 순, 파일마다 7:13, 7:25, 8:13 순, <code>total</code> 12.</td></tr>
+  <tr><td>R02-A36</td><td><code>name</code> 후보가 같은 심볼 둘이면 열이 가장 앞인 후보로 부른 결과와 같다</td><td class="pass">통과</td><td><code>Use.cs</code> 7줄 <code>name=Target</code> 응답이 <code>column=25</code> 응답 및 R-A와 같았다.</td></tr>
+  <tr><td>R02-A39</td><td><code>Configuration</code> 없이 등록하면 <code>#if DEBUG</code> 구간의 쓰는 곳이 나온다</td><td class="pass">통과</td><td><code>total</code> 2, <code>Cfg.cs</code> 10줄 9열·11줄 9열(13줄 없음).</td></tr>
+  <tr><td>R02-A41</td><td>열기를 기다리는 호출 둘 가운데 하나만 취소하면 남은 호출이 결과를 받고 열기는 한 번이다</td><td class="pass">통과</td><td>A는 <code>OperationCanceledException</code>, B는 R-A와 같은 응답, <code>OpenCount</code> 1. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A42</td><td>기다리던 호출이 모두 취소되면 열기가 작업 공간을 남기지 않고 끝나며 다음 호출에서 다시 열린다</td><td class="pass">통과</td><td>취소된 호출 <code>OperationCanceledException</code>, <code>OpenEndCount</code> 1 뒤 <code>IsLoaded</code> false·<code>OpenCount</code> 1, 재호출은 R-A와 같고 <code>OpenCount</code> 2·<code>IsLoaded</code> true. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A43</td><td><code>name</code>에 <code>@</code>를 뺀 이름을 주면 <code>@</code>가 붙은 식별자가 후보가 된다</td><td class="pass">통과</td><td><code>name=class</code> 응답이 8줄 16열 <code>column</code> 응답과 같고 <code>total</code> 1.</td></tr>
+  <tr><td>R02-A44</td><td><code>name</code> 후보 가운데 심볼이 null인 후보를 건너뛴다</td><td class="pass">통과</td><td>11줄 <code>name=Target</code> 응답이 54열 <code>column</code> 응답과 같고 <code>total</code> 1(<code>At.cs</code> 11줄 54열).</td></tr>
+  <tr><td>R02-A45</td><td>루트 밖 프로젝트의 <code>obj</code> 아래 쓰는 곳은 <code>generated</code>로 센다</td><td class="pass">통과</td><td><code>outsideRoot</code> 4, <code>generated</code> − 2 − S = 2.</td></tr>
+  <tr><td>R02-A46</td><td>프로젝트 폴더 바로 아래 <code>bin</code>·<code>obj</code>에 새 <code>.cs</code>를 만들어도 다시 열지 않는다</td><td class="pass">통과</td><td>응답이 R-A와 같고 <code>OpenCount</code> 1. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A47</td><td>프로젝트 폴더 바로 아래가 아닌 <code>bin</code> 폴더 안 문서의 쓰는 곳이 <code>files</code>에 있다</td><td class="pass">통과</td><td><code>Lib/src/bin/Helper.cs</code>의 쓰는 곳 5:19, 5:38.</td></tr>
+  <tr><td>R02-A49</td><td>첫 문서에서 꺼진 <code>#if</code> 구간의 위치를 <code>column</code>·<code>name</code>으로 불러도 오류 없이 결과가 나온다</td><td class="pass">통과</td><td>20줄 38열, 20줄 <code>name=Plain</code>, 선언(13줄 24열)의 세 응답이 같고 <code>total</code> 3.</td></tr>
+  <tr><td>R02-A50</td><td>실제 파일과 대소문자만 다른 <code>path</code>로 부른 결과가 같다</td><td class="pass">통과</td><td><code>lib/API.cs</code>와 <code>Lib/Api.cs</code>의 응답이 같고 R-A와 같았다(<code>Assert.Inconclusive</code> 없이 실행됨).</td></tr>
+  <tr><td>R02-A51</td><td>열 때부터 없는 가져온 파일이 있어도 오류 없이 결과가 나오고 다시 열지 않는다</td><td class="pass">통과</td><td>두 호출 모두 <code>total</code> 1(<code>Shared/Existing.cs</code>), <code>OpenCount</code> 1. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A52</td><td>프로젝트 폴더 밖 가져온 파일이 연 뒤에 생기면 나오고 지우면 사라진다</td><td class="pass">통과</td><td>생긴 뒤 <code>total</code> 2(<code>Shared/Late.cs</code> 포함)·<code>OpenCount</code> 1, 지운 뒤 <code>total</code> 1·<code>OpenCount</code> 2. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A53</td><td>열 때 있던 프로젝트 폴더 밖 문서 파일을 지우면 쓰는 곳이 사라진다</td><td class="pass">통과</td><td><code>total</code> 0, <code>files</code> 비어 있고 오류 없음. <b>[차수 2·3 재확인: 통과]</b></td></tr>
+  <tr><td>R02-A54</td><td>첫 문서에서만 <code>name</code> 후보가 서로 다른 심볼이면 받은 이름·줄·후보 열이 든 <code>McpException</code>이다</td><td class="pass">통과</td><td>22줄 <code>name=Foo</code>가 정확히 <code>McpException</code>, 메시지에 <code>Foo</code>·22·39·49.</td></tr>
+  <tr><td>R02-A55</td><td>첫 문서가 아닌 문서에서만 후보가 서로 다르면 첫 문서의 후보로 정한 결과가 나온다</td><td class="pass">통과</td><td>23줄 <code>name=Qux</code>와 39열 <code>column</code>의 응답이 같았다.</td></tr>
+  <tr><td>R02-A57</td><td>대소문자만 다른 경로로 같은 파일을 가져와도 같은 줄·열이 한 번씩만 센다</td><td class="pass">통과</td><td><code>total</code> 2, <code>files</code> 둘, <code>Lib/Mark.cs</code> 7:32, <code>Common/Use.cs</code> 5:45(경로는 대소문자 무시로 견줌). Windows에서 실행됨.</td></tr>
+</table>
+
+<h2>정해야 할 것</h2>
+<p>태스크 위험 2번이 "문서가 정하지 않아 구현이 고르는 동작"으로 남긴 7건과 구현이 그 밖에 고른 동작이다. 정하지 않았고, 따로 적지 않은 것은 시험하지 않았다(코드와 구현 보고를 읽은 것이며, 실행해 확인한 것은 아니다). 2번과 8번 (b)는 차수 2에서 고친 코드에 맞춰 바꿨고 시험이 하나씩 있다. 11~13번은 차수 2에서 더했고, 13번은 차수 3에서 해소됨으로 바꿨다(시험 <code>DocumentOver100MiB_IsSkippedAndReadWhenShrunk</code>).</p>
+<ul>
+  <li><b>1. 줄 수가 끝 줄바꿈 뒤의 빈 줄을 세는가.</b> 구현은 <code>SourceText.Lines.Count</code>로 센다(<code>"a\nb\n"</code>은 3줄). 끝 줄바꿈 뒤 빈 줄을 <code>line</code>으로 주면 줄 범위 오류는 나지 않고, 그 줄은 글자가 0개라 어떤 <code>column</code>도 열 범위 오류, <code>name</code>은 후보 없음 오류가 된다.</li>
+  <li><b>2. 문서 파일을 읽다 실패할 때의 <code>R02-R8</code> 동작.</b> 갈아 끼울 때 읽기에 실패(<code>IOException</code>·<code>UnauthorizedAccessException</code>)하면 그 문서는 갈아 끼우지 않고 옛 글을 쓰며 수정 시각도 갱신하지 않아 다음 호출에서 다시 읽는다. 열 때 읽기에 실패한 문서는 수정 시각을 "읽지 못함"으로 기억해 다음 호출에서 다시 읽는다. 열 때 글을 고정하지 못한 문서는 Roslyn이 나중에 디스크에서 읽을 수 있다. 열 때 읽은 글이 비었는데 디스크 파일 크기가 0보다 크면(다른 프로세스가 파일을 잠그면 Roslyn이 예외 없이 빈 글을 돌려준다) 그 문서는 고정하지 않고 수정 시각을 "읽지 못함"으로 기억해 다음 호출에서 다시 읽는다. 열 때 잠긴 첫 호출의 결과에서는 그 문서가 빈 글로 보인다(구현 보고의 설명이며 첫 호출의 응답은 시험이 단언하지 않는다). 시험: <code>DocumentLockedAtOpen_IsReadAgainOnNextCall</code>(잠금을 푼 뒤 둘째 호출이 잠그지 않았을 때의 응답과 같고, <code>code_symbol_info</code>의 줄 범위 오류가 없으며, 열기는 한 번)이 통과했다. 갈아 끼울 때 다른 프로세스가 <code>FileShare.None</code>으로 쥔 파일은 <code>FileTextLoader</code>가 <code>IOException</code>을 던지는 것을 진단용 직접 실행으로 확인했다(이 경로를 시험하는 단위 시험은 없다).</li>
+  <li><b>3. 열기 중에 바뀐 파일.</b> 감시 파일 수정 시각과 .cs 목록은 열기(<code>OpenSolutionAsync</code>)가 끝난 직후, 문서 글을 고정하기 전에 기억한다. 열기 중에 바뀐 프로젝트 파일·<code>obj/project.assets.json</code>은 다시 열기 계기가 되지 않을 수 있다.</li>
+  <li><b>4. <code>warnings</code>만으로 응답이 50,000자를 넘을 때.</b> 후보를 0개까지 줄인 응답을 그대로 돌려준다(<code>files</code>가 비고, <code>total</code>이 0보다 크면 <code>truncated</code> true). 오류가 아니다.</li>
+  <li><b>5. 대소문자만 다른 경로로 같은 파일을 가져올 때 응답 <code>path</code>의 글자.</b> 먼저 나온 <code>FilePath</code>의 글자이고, 응답 순서는 정해지지 않는다(<code>R02</code> "범위 밖"에 한계로 적힘).</li>
+  <li><b>6. 복원 안 된 프로젝트가 대상 프레임워크 여럿인 프로젝트일 때.</b> 프로젝트 파일 경로(<code>OrdinalIgnoreCase</code>)당 한 문장이다. 수용 기준이 없어 시험하지 않았다.</li>
+  <li><b>7. <code>name</code> 후보에서 문서 주석 안 식별자 토큰(<code>cref</code>·<code>paramref</code> 값 등)을 보는가.</b> 보지 않는다(<code>DescendantTokens(span)</code> 기본 동작). 시험하지 않았다.</li>
+  <li><b>8. 구현이 그 밖에 고른 동작.</b> (a) 한 호출은 다시 열기를 최대 한 번만 시작한다(열기를 기다린 뒤 검사에서 필요하면 한 번 더 새 열기를 시작하고, 그 뒤에는 검사 없이 문서 갈아 끼우기만 한다). <code>R02-R9</code>·<code>R02-R24</code>는 횟수 제한을 정하지 않았다. (b) 갈아 끼울 때 디스크 글은 Roslyn의 <code>FileTextLoader(path, null)</code>로 읽는다(코드 주석이 적은 순서는 BOM, 엄격한 UTF-8, 시스템 ANSI 코드 페이지). 열 때 Roslyn이 읽는 방식과 같아서 BOM 없는 비 UTF-8 파일(예: CP949)도 열 때와 같은 글이 된다(시험: <code>NonUtf8DocumentWithoutBom_RefreshReadsSameTextAsOpen</code>이 통과했다. 이 PC 한 곳에서만 실행했고 같음을 단언하므로 시스템 코드 페이지가 다른 PC에서도 통과해야 하지만 확인하지 않았다). 한계: 프로젝트 파일이 <code>CodePage</code>를 적은 경우 열 때는 그 코드 페이지(예: <code>windows-1251</code>)로 읽히고 갈아 끼울 때는 시스템 ANSI로 읽혀 BOM 없는 비 UTF-8 파일의 글이 서로 다를 수 있다. 프로젝트의 코드 페이지를 공개 API로 알아내는 방법은 확인하지 못했다(사용자가 "목록대로 고치지 않음"으로 정했다). <code>FileTextLoader</code>는 다른 프로세스가 <code>FileShare.None</code>으로 쥔 파일은 <code>IOException</code>으로 읽지 못하고, 읽기만 쥔 경우(<code>FileShare.Read</code>)와 쓰기 권한으로 쥐고 읽기를 허용한 경우는 읽는다(진단용 직접 실행). (c) 열기 실패 메시지는 <code>Code root '{name}' could not be opened: {원인 메시지}</code>, 대상 문서가 없으면 원인 문장이 <code>The opened projects contain no C# (.cs) documents.</code>이다. 오류 메시지 문장은 모두 영어다(<code>C02</code> 호환 규칙이 문장 변경을 허용). (d) .cs 목록 순회는 숨김·시스템 항목도 포함한다(<code>AttributesToSkip = 0</code>, 1단계와 같음).</li>
+  <li><b>9. 미확인 다섯 기준(R02-A5·A13·A14·A32·A40)의 처리.</b> 태스크 문서 단계 10대로 이 보고서에서는 미확인으로 두었고, 이 기준이 대상인 <code>R02-R4</code>·<code>R02-R11</code>·<code>R02-R12</code>·<code>R02-R25</code>는 "반영"으로 바꾸지 않았다. 심볼 정보 쪽은 T02_02가 시험을 더해야 확인되며, 그때 이 다섯과 네 요구사항을 맞춘다. 그전까지 두 요구사항 묶음을 어떻게 다룰지(T02_02까지 승인으로 둠, 또는 다른 처리)는 사용자가 정한다. <b>[차수 2: 해소]</b> 스펙의 수용 기준 표에서 이 다섯 기준의 "최신 검증"은 V02_02이고, V02_02가 두 Tool을 모두 확인해 통과로 판정했다. 이 보고서는 다섯을 차수 2에서도 다시 판정하지 않았다.</li>
+  <li><b>10. 태스크 상태.</b> 위 9번이 정해지기 전이므로 T02_01 상태를 "끝남"으로 바꾸지 않고 "진행"으로 두었다(구현 후 검토도 아직 하지 않았다). <b>[차수 2: 해소]</b> 스펙 번호 대장과 <code>T02_01</code> 머리말의 상태는 "끝남"이다. 구현 후 검토 1회차는 이 차수 확인 때 진행 중이며 결과는 이 보고서에 적지 않는다.</li>
+  <li><b>11. 갈아 끼울 때 체크섬 알고리즘</b>(차수 2에서 더함). 갈아 끼울 때 <code>LoadTextOptions</code>의 체크섬 알고리즘을 <code>Sha256</code>으로 정했다(<code>CodeWorkspaceSession.TryReadTextAsync</code>를 읽어 확인). 구현 보고는 문서 글의 위치·내용에는 영향이 없고 프로젝트의 체크섬 설정과 다를 수 있다고 적었으며, 그 영향이 없다는 것은 이번에 따로 시험하지 않았다.</li>
+  <li><b>12. 열 때 글이 비어 있고 파일은 BOM만 있는 경우</b>(차수 2에서 더함, 읽어서 따진 것이며 시험 없음). <code>FileTextLoader</code>는 BOM 세 바이트만 있는 파일을 길이 0인 글로 읽는다(진단용 직접 실행: 파일 크기 3, 글 길이 0). 그런 문서는 열 때 "읽지 못함"으로 기억되어 첫 호출에서 한 번 더 읽고, 읽히면 수정 시각이 정상으로 기록된다. 결과는 달라지지 않고 읽기가 한 번 더 일어날 뿐이다.</li>
+  <li><b>13. 100MiB를 넘는 문서 파일</b>(차수 2에서 더함, <b>[차수 3: 해소됨]</b>). 차수 2에 적은 내용: 갈아 끼울 때 쓰는 <code>FileTextLoader</code>는 크기가 104,857,600바이트(100MiB)를 넘는 파일에 <code>IOException</code>이 아니라 <code>InvalidDataException</code>을 던진다(진단용 직접 실행: 200MiB 파일, 메시지에 허용 최대 크기 104857600). 그때 <code>catch</code>는 <code>IOException</code>·<code>UnauthorizedAccessException</code>만 잡았고, 그런 파일이 작업 공간의 문서에 있으면 호출이 실패할 것으로 추론했다(실제로 확인하지는 않았다). 정정: 차수 2에 "다음 호출의 갈아 끼우기에서"라고 적은 부분은 틀렸다. 구현 보고에 따르면 고치기 전 코드에서 새 시험을 돌렸을 때 실제 실패는 열기와 같은 첫 호출부터였고 수정 시각과 상관이 없었다(<code>FileTextLoader.ValidateFileLength</code> ← <code>TryReadTextAsync</code> ← <code>RefreshDocumentsAsync</code> ← <code>GetSnapshotAsync</code>; 이 고치기 전 실패는 코드를 되돌려 다시 확인하지 않았다). 사용자가 "읽기 실패로 다룸"을 골라 고쳤다. 해소: <code>TryReadTextAsync</code>가 <code>InvalidDataException</code>도 읽기 실패로 다룬다. 100MiB(104,857,600바이트)를 넘는 문서는 읽지 못한 문서가 되어 갈아 끼우지 않고 옛 글을 쓰며, 호출은 실패하지 않는다. 열 때 이미 넘은 문서는 쓰는 곳이 결과에서 빠지고, 열린 뒤에 넘은 문서는 옛 글의 쓰는 곳이 결과에 남는다(직접 실행으로 두 경우를 확인했다). 어느 쪽이든 <code>warnings</code>로 알리지 않는다(구현이 고른 동작이며, 알리려면 새 요구가 필요하다). 열 때 넘은 문서가 예외로 읽히는지 빈 글로 읽히는지는 구분해 확인하지 않았고, 코드는 두 경우 모두 읽지 못한 문서로 기억한다. 차수 3에 적은 "결과에서 조용히 빠짐"은 열 때 넘은 문서에만 맞으며 이 서술이 바로잡는다. 파일이 줄면 다음 호출에서 읽는다. 시험: <code>DocumentOver100MiB_IsSkippedAndReadWhenShrunk</code>(차수 3에서 통과, 수용 기준에 매이지 않는 보조 시험). 정확히 104,857,600바이트인 파일이 읽히는지는 구현 보고의 설명이며 확인하지 않았다.</li>
+</ul>
+
+<h2>자세히</h2>
+
+<details>
+  <summary><b>절차 B</b> 빌드 경고 0·오류 0</summary>
+  <p>차수 3: 같은 명령을 저장소 루트에서 다시 실행했다. "경고 0개, 오류 0개", 경과 7.79초.</p>
+  <p>차수 2: <code>dotnet build Biz.Bizadm.MCP.ToolKit.slnx --nologo --no-incremental --disable-build-servers</code>를 저장소 루트에서 실행했다. "경고 0개, 오류 0개", 경과 7.27초.</p>
+  <p>차수 1: <code>dotnet build Biz.Bizadm.MCP.ToolKit.slnx --nologo</code>(증분)와 <code>--no-incremental</code>를 저장소 루트에서 실행했다. 둘 다 "경고 0개, 오류 0개"였다(<code>--no-incremental</code> 4.38초).</p>
+</details>
+<details>
+  <summary><b>절차 P</b> 취약·deprecated 없음</summary>
+  <p><code>dotnet list src/Biz.Bizadm.MCP.ToolKit/Biz.Bizadm.MCP.ToolKit.csproj package --include-transitive --vulnerable</code>는 "취약한 패키지가 없습니다", <code>--deprecated</code>는 "사용되지 않는 패키지가 없습니다"를 출력했다(소스 nuget.org).</p>
+</details>
+<details>
+  <summary><b>절차 H</b> BuildHost 폴더</summary>
+  <p>빌드 뒤 <code>src/Biz.Bizadm.MCP.ToolKit/bin/Debug/net10.0</code>과 <code>tests/Biz.Bizadm.MCP.ToolKit.Tests/bin/Debug/net10.0</code> 두 폴더 모두에 <code>BuildHost-net472</code>와 <code>BuildHost-netcore</code>가 있었다. 차수 2의 <code>--no-incremental</code> 빌드 뒤에도 같았다(파일 수 15와 6).</p>
+</details>
+<details>
+  <summary><b>절차 U</b> CodeSemantic 시험 전체</summary>
+  <p>차수 3: 같은 명령 결과: 전체 132, 통과 132, 실패 0, 건너뜀 0, 기간 55초(trx에서 <code>Passed</code> 132건 확인). 132 = 차수 2의 131 + 차수 3에서 더한 보조 시험 1(<code>DocumentOver100MiB_IsSkippedAndReadWhenShrunk</code>).</p>
+  <p>차수 2: <code>dotnet test tests/Biz.Bizadm.MCP.ToolKit.Tests/Biz.Bizadm.MCP.ToolKit.Tests.csproj --no-build --filter "FullyQualifiedName~Biz.Bizadm.MCP.ToolKit.Tests.CodeSemantic" --logger "trx;…"` 결과: 전체 131, 통과 131, 실패 0, 건너뜀 0, 기간 57초(명령 전체 59.5초, trx에서 <code>Passed</code> 131건 확인). 131 = 이 태스크의 78 + <code>T02_02</code>의 51 + 차수 2에서 더한 보조 시험 2(<code>DocumentLockedAtOpen_IsReadAgainOnNextCall</code>, <code>NonUtf8DocumentWithoutBom_RefreshReadsSameTextAsOpen</code>)이다. 건너뜀 0이므로 Windows 전용·대소문자 구분 시험(R02-A50·A57)이 실제로 실행되었다.</p>
+  <p>차수 1: <code>dotnet test ... --filter "FullyQualifiedName~Biz.Bizadm.MCP.ToolKit.Tests.CodeSemantic"</code> 결과: 전체 78, 통과 78, 실패 0, 건너뜀 0, 기간 3분 2초(trx에서 <code>Passed</code> 78건 확인). 시험 78개의 구성은 판정 표의 기준 시험과 보조 시험 넷(<code>ReturnsSameBuilder</code>, <code>RegisteredRootsAreNotAffectedByLaterChanges</code>, <code>SolutionPathIsNormalized</code>, <code>Find_CsprojRoot_OpensProject</code>)이다.</p>
+</details>
+<details>
+  <summary><b>전체 시험</b></summary>
+  <p>차수 3: 같은 명령 결과: 전체 1155, 통과 1143, 건너뜀 12, 실패 0, 기간 53초(trx의 <code>Passed</code> 1143건·<code>NotExecuted</code> 12건). 건너뜀 12는 기존 비Windows 시험이다.</p>
+  <p>차수 2: <code>dotnet test tests/Biz.Bizadm.MCP.ToolKit.Tests/Biz.Bizadm.MCP.ToolKit.Tests.csproj --no-build --logger "trx;…"</code>: 전체 1154, 통과 1142, 건너뜀 12, 실패 0, 기간 53초(명령 전체 55초, trx의 <code>Passed</code> 1142건·<code>NotExecuted</code> 12건). 건너뜀 12는 기존 비Windows 시험(<code>CreatePartition_NonWindows_Throws</code> 등)이다.</p>
+  <p>차수 1: <code>dotnet test ... --no-build</code>: 전체 1101, 통과 1089, 건너뜀 12, 실패 0, 기간 3분 5초. 건너뜀 12는 태스크 기준(1011/12/0)과 같은 기존 비Windows 시험이고, 새 시험 78개가 더해졌다.</p>
+</details>
+<details>
+  <summary><b>차수 3 재확인</b> 100MiB 넘는 문서 파일 고침 뒤 같은 16개</summary>
+  <p><b>고친 코드(변경 diff 50줄을 읽어 정리).</b> <code>CodeWorkspaceSession.TryReadTextAsync</code>의 <code>catch</code> 조건에 <code>InvalidDataException</code>을 더하고 이유 주석 한 줄을 달았다. 시험 <code>DocumentOver100MiB_IsSkippedAndReadWhenShrunk</code> 하나가 더해졌다(작업 폴더에 <code>SetLength(104857601)</code>로 만든 <code>Lib/Big.cs</code>가 있는 상태에서 첫·둘째 호출이 오류 없이 기본 기대 응답과 같고, 같은 내용으로 다시 써 크기를 줄이면 셋째 호출의 <code>total</code>이 5이며 <code>Lib/Big.cs</code>가 있고 열기는 한 번).</p>
+  <p><b>닿는 기준과 이유.</b> 갈아 끼울 때 읽는 <code>TryReadTextAsync</code>의 예외 처리만 바뀌었으므로 차수 2에서 닿는다고 본 16개와 같은 기준(<code>R02-A7</code>·<code>A8</code>·<code>A9</code>·<code>A10</code>·<code>A11</code>·<code>A12</code>·<code>A30</code>·<code>A31</code>·<code>A33</code>·<code>A34</code>·<code>A41</code>·<code>A42</code>·<code>A46</code>·<code>A51</code>·<code>A52</code>·<code>A53</code>)를 다시 확인했다. 그 가운데 직접 닿는 것은 갈아 끼울 때 파일을 읽는 <code>R02-A9</code>·<code>A52</code>(읽기 실패 처리가 바뀜)다. 나머지 기준은 바뀐 분기를 타지 않으며 같은 경로를 지난다.</p>
+  <p><b>확인(단위 시험 실행, MCP 검증 아님).</b> <code>CodeSemanticWorkspaceLifecycleTests</code> 클래스만 먼저 실행: 전체 20, 통과 20, 실패 0, 건너뜀 0, 기간 25초. trx에서 차수 2의 16개 기준 시험 이름 16개가 모두 <code>Passed</code>였고, <code>FirstCall_OpensWorkspace_NotBefore</code>와 보조 시험 셋(<code>DocumentLockedAtOpen_IsReadAgainOnNextCall</code>, <code>NonUtf8DocumentWithoutBom_RefreshReadsSameTextAsOpen</code>, <code>DocumentOver100MiB_IsSkippedAndReadWhenShrunk</code>)도 <code>Passed</code>였다. 기존 시험의 단언은 diff에서 바뀌지 않았다. 새 시험이 고치기 전 코드에서 실패했다는 구현 보고(첫 호출에서 <code>InvalidDataException</code>)는 코드를 되돌려 다시 확인하지 않았다.</p>
+</details>
+<details>
+  <summary><b>차수 2 재확인</b> 구현 후 검토 1회차 고침이 닿는 기준 16개</summary>
+  <p><b>고친 코드(변경 diff를 읽어 정리).</b> (1) <code>CodeWorkspaceSession.OpenAsync</code>: 열 때 파일이 있던 문서의 글이 비었는데 파일 크기가 0보다 크면 글을 고정하지 않고 수정 시각을 "읽지 못함"으로 기억한다. (2) <code>RefreshDocuments</code>가 <code>RefreshDocumentsAsync</code>로 바뀌고, 갈아 끼울 때 읽는 방식이 <code>SourceText.From(stream)</code>에서 <code>FileTextLoader(path, null)</code>로 바뀌었다. <code>CodeWorkspaceCache.RefreshAsync</code>가 이를 <code>await</code>한다. (3) <code>CodeReferenceSearch</code>·<code>CodeSymbolDescription</code>의 클래스 주석만 바뀌었다(코드 동작 없음).</p>
+  <p><b>닿는 기준과 이유.</b> 직접 닿는 것: <code>R02-A9</code>(갈아 끼울 때 읽는 방식), <code>R02-A51</code>(열 때부터 없는 파일: 열 때 문서 고정 분기와 갈아 끼우기 건너뜀), <code>R02-A52</code>(연 뒤 생긴 파일을 갈아 끼울 때 읽음), <code>R02-A53</code>(열 때 있던 파일이 지워짐: 열 때 "있었음" 기억). 같은 열기·갈아 끼우기·기다림 코드를 지나는 것: <code>R02-A7</code>(바뀌지 않으면 다시 열지 않음: 열 때 수정 시각 기억), <code>R02-A8</code>·<code>R02-A41</code>·<code>R02-A42</code>(겹침·취소: <code>RefreshAsync</code>가 비동기 갈아 끼우기를 기다림), <code>R02-A10</code>·<code>R02-A11</code>·<code>R02-A30</code>·<code>R02-A31</code>·<code>R02-A33</code>·<code>R02-A34</code>·<code>R02-A46</code>(다시 열 때 문서를 고정하는 같은 <code>OpenAsync</code>), <code>R02-A12</code>(한 호출의 스냅숏: 응답을 만드는 <code>CodeReferenceSearch</code>가 닿고 갈아 끼우기가 바뀜). 나머지 24개(<code>R02-A2</code>·<code>A6</code>·<code>A15</code>~<code>A23</code>·<code>A29</code>·<code>A35</code>·<code>A36</code>·<code>A39</code>·<code>A43</code>~<code>A45</code>·<code>A47</code>·<code>A49</code>·<code>A50</code>·<code>A54</code>·<code>A55</code>·<code>A57</code>)는 바뀐 분기(잠금·갈아 끼울 때 읽기·주석)를 타지 않아 닿지 않는다고 보았고, 위 <code>CodeSemantic</code> 131개 시험이 모두 통과한 것으로 갈음한다.</p>
+  <p><b>확인.</b> 위 16개의 시험을 담은 <code>CodeSemanticWorkspaceLifecycleTests</code> 클래스만 따로 먼저 실행했다: 전체 19, 통과 19, 실패 0, 기간 23초(trx의 시험 이름으로 기준과 대조). 16개 기준의 시험 16개(<code>UnchangedFiles_NoReopen</code>, <code>OverlappingCalls_OpenOnce</code>, <code>EditedDocument_IsReflectedWithoutReopen</code>, <code>ProjectFileDefineConstant_ReopensAndEnablesRegion</code>, <code>SolutionFileAddsProject_ReopensAndFindsIt</code>, <code>DocumentChangedAfterSnapshot_ResultFollowsSnapshot</code>, <code>NewCsFileInProjectFolder_ReopensAndIsFound</code>, <code>DeletedDocument_ReopensAndIsGone</code>, <code>RestoreAfterOpen_ReopensAndResolvesPackageType</code>, <code>OpenFailure_ThenFixed_NextCallOpens</code>, <code>OneOfTwoWaitersCancelled_OtherGetsResult</code>, <code>AllWaitersCancelled_OpenStopsAndNextCallReopens</code>, <code>NewFileUnderProjectBinObj_DoesNotReopen</code>, <code>MissingLinkedFile_OpensWithoutErrorAndNoReopen</code>, <code>LinkedFileOutsideProjectFolder_AppearsAndDisappears</code>, <code>DeletedLinkedFileThatExistedAtOpen_IsGone</code>)가 모두 <code>Passed</code>였고 단언은 차수 1과 같다(변경 diff에서 기존 시험의 단언은 바뀌지 않았고 시험 둘과 도우미 메서드 하나가 더해졌다). 클래스의 나머지 셋 가운데 <code>FirstCall_OpensWorkspace_NotBefore</code>(<code>R02-A5</code>)도 <code>Passed</code>였고, 둘은 수용 기준에 매이지 않는 차수 2의 보조 시험이다: <code>DocumentLockedAtOpen_IsReadAgainOnNextCall</code>(<code>R02-R8</code>·스펙 "지금 동작"의 "열 때 읽지 못한 문서도 다음 호출에서 다시 읽는다"를 잠금 경우로 확인), <code>NonUtf8DocumentWithoutBom_RefreshReadsSameTextAsOpen</code>(갈아 끼운 글이 열 때의 글과 같음). 새 시험 둘이 고치기 전 코드에서 실패했다는 구현 보고(잠금: 줄 범위 오류, CP949: <code>column</code> 48 → 50과 깨진 글)는 코드를 되돌려 다시 확인하지 않았다.</p>
+</details>
+<details>
+  <summary><b>R02-A5·A13·A14·A32·A40</b> 미확인 사유</summary>
+  <p>다섯 기준은 <code>C02-I2</code>와 <code>C02-I3</code> 두 Tool의 응답을 모두 말한다. T02_01은 <code>code_find_references</code>만 구현하므로 찾기 쪽 시험(<code>FirstCall_OpensWorkspace_NotBefore</code>, <code>Find_ProjectLoadFailure_ReturnsOthersAndWarnings</code>, <code>Find_OpenFailure_ThrowsWithRootName</code>, <code>Find_UnrestoredProject_WarnsWithProjectPath</code>, <code>Find_NoWarnings_OmitsWarningsKey</code>)만 통과를 확인했다. 심볼 정보 쪽 시험은 T02_02의 <code>CodeSemanticSharedBehaviorTests</code> 등이 더하며, 그것이 있으면 이 다섯을 통과로 바꿀 수 있다.</p>
+</details>
+<details>
+  <summary><b>R02-A2</b> 등록 검사</summary>
+  <p>대상: <code>CodeSemanticRegistrationTests#WithCodeSemanticTools_InvalidOptions_Throws</code>(11행), <code>#WithCodeSemanticTools_NullArguments_Throw</code>, <code>#WithCodeSemanticTools_ValidOptions_DoNotThrow</code>(3행). 모두 통과. 오류 행은 <code>Assert.ThrowsExactly&lt;ArgumentException&gt;</code>로 정확한 형식을 확인한다.</p>
+</details>
+<details>
+  <summary><b>R02-A6·A39</b> 구성 선택</summary>
+  <p>대상: <code>CodeFindReferencesTests#Find_ConfigurationSelectsIfRegion</code>(4행), <code>#Find_NoConfiguration_EnablesDebugRegion</code>. 본 값은 판정 표와 같다.</p>
+</details>
+<details>
+  <summary><b>R02-A7·A8·A9·A10·A11·A12</b> 작업 공간 수명</summary>
+  <p>대상: <code>CodeSemanticWorkspaceLifecycleTests#UnchangedFiles_NoReopen</code>, <code>#OverlappingCalls_OpenOnce</code>, <code>#EditedDocument_IsReflectedWithoutReopen</code>, <code>#ProjectFileDefineConstant_ReopensAndEnablesRegion</code>, <code>#SolutionFileAddsProject_ReopensAndFindsIt</code>, <code>#DocumentChangedAfterSnapshot_ResultFollowsSnapshot</code>. A12는 스냅숏을 얻은 뒤 <code>CodeReferenceSearch</code>로 응답을 만들어 디스크 변경이 결과에 들어오지 않음을 보았다.</p>
+</details>
+<details>
+  <summary><b>R02-A15~A23</b> 찾기 결과</summary>
+  <p>대상: <code>CodeFindReferencesTests</code>의 <code>Find_SameNameOverloadsAndOtherTypes_AreNotMixed</code>, <code>Find_ReferencingProject_IsIncluded</code>, <code>Find_FromDeclarationAndFromUsage_AreEqual</code>, <code>Find_MultiTargetProject_ReportsEachReferenceOnce</code>, <code>Find_NoReferences_ReturnsZeroTotal</code>, <code>Find_LimitAndTruncated_Bulk</code>·<code>_Basic</code>, <code>Find_LimitIsClamped</code>, <code>Find_ResponseOver50000Chars_TruncatesAtLimit</code>, 그리고 <code>CodeFindReferencesExclusionTests#Find_ExcludesOutsideRootGeneratedAndBinObj</code>(A19). A19의 S(소스 생성기 문서 위치 수)는 시험 안에서 같은 솔루션을 <code>MSBuildWorkspace</code>로 따로 열어 센 값이다.</p>
+</details>
+<details>
+  <summary><b>R02-A29</b> 루트 목록</summary>
+  <p>대상: <code>CodeSemanticListRootsTests#ListRoots_ReturnsNameAndDescriptionOnly_WithoutOpening</code>. 통과.</p>
+</details>
+<details>
+  <summary><b>R02-A30·A31·A33·A34·A41·A42·A46·A51·A52·A53</b> 다시 열기·취소·삭제</summary>
+  <p>대상: <code>CodeSemanticWorkspaceLifecycleTests</code>의 <code>NewCsFileInProjectFolder_ReopensAndIsFound</code>, <code>DeletedDocument_ReopensAndIsGone</code>, <code>RestoreAfterOpen_ReopensAndResolvesPackageType</code>(<code>Humanizer.Core</code> 2.14.1 복원 성공), <code>OpenFailure_ThenFixed_NextCallOpens</code>, <code>OneOfTwoWaitersCancelled_OtherGetsResult</code>, <code>AllWaitersCancelled_OpenStopsAndNextCallReopens</code>, <code>NewFileUnderProjectBinObj_DoesNotReopen</code>, <code>MissingLinkedFile_OpensWithoutErrorAndNoReopen</code>, <code>LinkedFileOutsideProjectFolder_AppearsAndDisappears</code>, <code>DeletedLinkedFileThatExistedAtOpen_IsGone</code>. 모두 통과.</p>
+</details>
+<details>
+  <summary><b>R02-A35·A45·A47·A57</b> 순서·제외·대소문자</summary>
+  <p>대상: <code>CodeFindReferencesTests#Find_ResultOrder_IsOrdinalByPathThenLineColumn</code>, <code>CodeFindReferencesExclusionTests#Find_ObjOfProjectOutsideRoot_CountsAsGeneratedNotOutsideRoot</code>, <code>#Find_FileUnderNestedBinFolder_IsIncluded</code>, <code>CodeFindReferencesTests#Find_SameFileImportedWithDifferentCase_CountsOnce</code>. 모두 통과.</p>
+</details>
+<details>
+  <summary><b>R02-A36·A43·A44·A49·A50·A54·A55</b> 위치 해석</summary>
+  <p>대상: <code>CodeFindReferencesPositionTests</code>의 <code>Find_NameWithTwoCandidates_UsesFirstColumn</code>, <code>Find_NameWithoutAtSign_MatchesAtPrefixedIdentifier</code>, <code>Find_NameSkipsNullSymbolCandidates</code>, <code>Find_PositionInInactiveRegionOfFirstDocument_StillResolves</code>, <code>Find_PathWithDifferentCase_EqualsActualCase</code>, <code>Find_NameCandidatesDifferInFirstDocument_Throws</code>, <code>Find_NameCandidatesDifferOnlyInLaterDocument_UsesFirstDocument</code>. 모두 통과.</p>
+</details>
+<details>
+  <summary><b>시험 기대 값 대조</b> 태스크 표·스펙·계약과 견줌</summary>
+  <p>시험 코드와 시험 입력(<code>CodeSemanticFixtures</code>)을 태스크 문서의 "공통 시험 입력"·검증 방법 표와 견주어 읽었다. 기대 값을 구현에 맞춰 느슨하게 바꾼 곳은 찾지 못했고, 표가 정한 값(줄·열, <code>total</code>, <code>OpenCount</code>, 오류 메시지에 드는 것)이 그대로 단언되어 있다. 표와 글자 그대로는 아닌 곳이 둘 있다. (1) <code>Find_ResultOrder_IsOrdinalByPathThenLineColumn</code>(R02-A35)은 표가 함께 적은 "R-A의 호출도 부른다"를 하지 않는다(R-A의 <code>files</code> 순서 <code>App/Caller.cs</code>, <code>Lib/Use.cs</code>는 R02-A17·A36 등에서 <code>ExpectedBasic</code>과 같음을 단언해 간접으로 덮인다). (2) <code>Find_PathWithDifferentCase_EqualsActualCase</code>(R02-A50)는 파일 시스템이 대소문자를 가리는지를 <code>lib/API.cs</code> 존재 여부로 판단해 <code>Assert.Inconclusive</code>를 낸다. 이 PC(Windows)에서는 실행되어 통과했다. 구현 보고가 적은 첫 실행 실패(<code>Find_SameFileImportedWithDifferentCase_CountsOnce</code>가 <code>files</code> 순서를 가정)는 시험의 순서 가정을 뺀 것이며, 표는 이 입력의 응답 <code>path</code> 순서를 정하지 않으므로 표와 어긋나지 않는다.</p>
+</details>
+
+<h2>측정</h2>
+<table>
+  <tr><th>실행</th><th>걸린 시간</th><th>결과</th></tr>
+  <tr><td>차수 3 절차 U: <code>CodeSemantic</code> 시험 132개(병렬)</td><td>55초</td><td>통과 132, 실패 0, 건너뜀 0</td></tr>
+  <tr><td>차수 3 <code>CodeSemanticWorkspaceLifecycleTests</code> 20개</td><td>25초</td><td>통과 20, 실패 0, 건너뜀 0</td></tr>
+  <tr><td>차수 3 전체 시험 1155개</td><td>53초</td><td>통과 1143, 건너뜀 12, 실패 0</td></tr>
+  <tr><td>차수 3 절차 B <code>--no-incremental</code></td><td>7.79초</td><td>경고 0, 오류 0</td></tr>
+  <tr><td>차수 2 절차 U: <code>CodeSemantic</code> 시험 131개(병렬)</td><td>57초</td><td>통과 131, 실패 0, 건너뜀 0</td></tr>
+  <tr><td>차수 2 <code>CodeSemanticWorkspaceLifecycleTests</code> 19개</td><td>23초</td><td>통과 19, 실패 0, 건너뜀 0</td></tr>
+  <tr><td>차수 2 전체 시험 1154개</td><td>53초</td><td>통과 1142, 건너뜀 12, 실패 0</td></tr>
+  <tr><td>차수 2 절차 B <code>--no-incremental</code></td><td>7.27초</td><td>경고 0, 오류 0</td></tr>
+  <tr><td>차수 1 절차 U: <code>CodeSemantic</code> 시험 78개(병렬)</td><td>3분 2초</td><td>통과 78, 실패 0, 건너뜀 0</td></tr>
+  <tr><td>차수 1 전체 시험 1101개</td><td>3분 5초</td><td>통과 1089, 건너뜀 12, 실패 0</td></tr>
+  <tr><td>차수 1 절차 B <code>--no-incremental</code></td><td>4.38초</td><td>경고 0, 오류 0</td></tr>
+</table>
+<p>시험은 시험마다 <code>dotnet restore</code>와 열기를 하므로 시험 하나당 수 초에서 약 1분(병렬 실행 중 지연 포함)이 걸렸다. 호출마다 .cs 목록을 디스크에서 훑는 비용(태스크 위험 8번)은 큰 솔루션으로 재지 않았다.</p>
+
+<h2>확인하지 못한 것</h2>
+<ul>
+  <li>R02-A5·A13·A14·A32·A40의 심볼 정보 쪽(T02_02).</li>
+  <li>이 태스크의 시험 표에 없는 기준(R02-A1·A3·A4·A24~A28·A48·A56은 T02_02, R02-A37·A38은 T02_03)은 판정하지 않았다.</li>
+  <li>실제 MCP 호출(<code>mcp__</code> 도구) 확인은 없다. 검증 경로는 단위 테스트이다.</li>
+  <li>비Windows 파일 시스템과 큰 솔루션에서의 동작·시간, 단일 파일 게시·서비스 계정 실행(T02_03)은 확인하지 않았다.</li>
+  <li>차수 2: 새 시험 둘이 고치기 전 코드에서 실패했다는 구현 보고는 코드를 되돌려 다시 확인하지 않았다. 갈아 끼울 때 파일을 다른 프로세스가 잠근 경우를 부르는 단위 시험은 없고(<code>FileTextLoader</code>의 <code>IOException</code>은 진단용 직접 실행으로만 확인). (100MiB 넘는 문서 파일은 차수 3의 시험 <code>DocumentOver100MiB_IsSkippedAndReadWhenShrunk</code>이 Tool을 불러 확인한다.) 프로젝트가 <code>CodePage</code>를 적은 경우의 열기·갈아 끼우기 글 비교는 하지 않았다(정해야 할 것 8번 (b)의 한계).</li>
+</ul>
+
+<h2>환경과 남긴 것</h2>
+<details>
+  <summary>확인한 환경, 끝난 뒤의 상태</summary>
+  <ul>
+    <li>Windows 11, .NET SDK 11.0.100, <code>net10.0</code> 시험 프로젝트. nuget.org 접근으로 <code>Humanizer.Core</code> 2.14.1이 복원되었다.</li>
+    <li>끝난 뒤 <code>%TEMP%</code>의 <code>code-semantic-*</code> 폴더 0개, BuildHost 프로세스 0개.</li>
+    <li>구현 코드·시험 코드는 고치지 않았다. 변경한 것은 스펙 폴더의 문서(R02, C02, D02_01~D02_04, D02_06)와 이 보고서이다.</li>
+    <li>차수 2: Windows 11, .NET SDK 11.0.100, <code>net10.0</code>. 구현 코드·시험 코드는 고치지 않았고 변경한 것은 <code>D02_02</code>의 "코드" 절 한 줄과 이 보고서이다. 진단용 직접 실행(<code>FileTextLoader</code>의 잠금·BOM만 있는 파일·200MiB 파일 동작)은 저장소 밖에 만든 콘솔 프로그램으로 했고 저장소에는 남기지 않았다. 끝난 뒤 내가 시작한 <code>dotnet</code>·BuildHost·시험 프로세스는 없고 <code>%TEMP%</code>의 <code>code-semantic-*</code>·진단용 폴더도 없다(진단 폴더는 프로그램이 지움). 확인을 시작하기 전부터 떠 있던 <code>MSBuild.exe</code> 둘은 내가 시작한 것이 아니어서 건드리지 않았다.</li>
+    <li>차수 3: 같은 환경. 구현 코드·시험 코드는 고치지 않았고 변경한 것은 이 보고서뿐이다(<code>D02_02</code>는 차수 2에서 고침). 시험 결과 파일(trx)은 저장소 밖 스크래치 폴더에만 두었다. 큰 파일(104,857,601바이트)은 시험이 작업 폴더 안에 만들고 시험이 끝나면 폴더와 함께 지워지며, 끝난 뒤 <code>%TEMP%</code>의 <code>code-semantic-*</code> 폴더 0개, 50MB를 넘는 임시 파일도 내가 남긴 것이 없다. 내가 시작한 <code>dotnet</code>·BuildHost·시험 프로세스는 없다. 확인 도중 보인 <code>MSBuild.exe</code> 둘(17:01 시작)은 내가 시작한 것이 아니어서 건드리지 않았다.</li>
+  </ul>
+</details>
+
+<h2>앞 차수</h2>
+<ul>
+  <li>차수 2(2026-12-11): 판정 40·0·5 그대로. 구현 후 검토 1회차 고침이 닿는 통과 기준 16개를 다시 확인해 모두 통과. <code>CodeSemantic</code> 시험 131개, 전체 시험 1154개(통과 1142·건너뜀 12). 정해야 할 것 13건(13번은 100MiB 넘는 문서에서 모든 호출이 실패할 수 있다는 문제 후보). 차수 3에서 달라진 것: 같은 16개를 다시 확인해 통과, 시험 수 132·1155(통과 1143), 13번을 해소됨으로 바꾸고 차수 2에 "다음 호출의 갈아 끼우기"라고 적은 실패 시점을 첫 호출로 정정했으며 구현이 고른 것에 "100MiB 넘는 문서는 결과에서 조용히 빠짐"을 더했다.</li>
+  <li>차수 1(2026-12-11): 이 태스크의 수용 기준 45개 가운데 통과 40, 미달 0, 미확인 5(R02-A5·A13·A14·A32·A40의 심볼 정보 쪽). <code>CodeSemantic</code> 시험 78개와 전체 시험 1101개(통과 1089·건너뜀 12) 통과. 차수 2에서 달라진 것: 구현 후 검토 1회차 고침이 닿는 통과 기준 16개를 다시 확인해 모두 통과, 시험 수 131·1154, "정해야 할 것"의 2·8번을 고친 코드에 맞춰 바꾸고 9·10번을 해소로 표시했으며 11~13번을 더했다. 판정 40·0·5는 달라지지 않았다.</li>
+</ul>
+
+</body>
+</html>

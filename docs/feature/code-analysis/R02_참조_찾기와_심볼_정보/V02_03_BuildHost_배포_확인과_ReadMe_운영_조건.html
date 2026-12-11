@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>V02_03 BuildHost 배포 확인과 ReadMe 운영 조건</title>
+<style>
+  body { font-family: "Malgun Gothic", sans-serif; max-width: 960px; margin: 32px auto; padding: 0 16px; color: #1f2933; line-height: 1.6; }
+  h1 { font-size: 22px; margin-bottom: 12px; }
+  h2 { font-size: 16px; margin-top: 32px; border-bottom: 1px solid #d9dee4; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border: 1px solid #d9dee4; padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f5f7; white-space: nowrap; }
+  .pass { color: #0b7a3b; font-weight: 600; white-space: nowrap; }
+  .fail { color: #b42318; font-weight: 600; white-space: nowrap; }
+  .skip { color: #8a6100; font-weight: 600; white-space: nowrap; }
+  .summary { border: 1px solid #d9dee4; border-left: 6px solid #0b7a3b; background: #f7faf8; padding: 12px 16px; margin: 12px 0 20px; }
+  .summary.bad { border-left-color: #b42318; background: #fdf6f5; }
+  .summary.warn { border-left-color: #8a6100; background: #fdfaf2; }
+  .summary p { margin: 4px 0; }
+  .counts span { display: inline-block; margin-right: 16px; }
+  .meta { width: auto; font-size: 13px; color: #52606d; }
+  .meta th, .meta td { border: none; padding: 2px 12px 2px 0; background: none; }
+  details { border: 1px solid #d9dee4; border-radius: 4px; margin: 8px 0; padding: 0 12px; }
+  details[open] { padding-bottom: 8px; }
+  summary { cursor: pointer; padding: 8px 0; font-size: 14px; }
+  summary b { margin-right: 8px; }
+  details p, details li { font-size: 14px; }
+  figure { margin: 12px 0; }
+  figure img { max-width: 100%; border: 1px solid #d9dee4; }
+  figcaption { font-size: 13px; color: #52606d; }
+</style>
+</head>
+<body>
+
+<h1>V02_03 BuildHost 배포 확인과 ReadMe 운영 조건</h1>
+
+<div class="summary">
+  <p><strong>이 태스크가 맡은 수용 기준 두 개가 모두 통과했고 미달·미확인은 없다. ToolKit을 패키지로 받은 호스트의 빌드 출력과 프레임워크 종속 게시 출력에 BuildHost 폴더 둘이 실리고 두 출력 모두에서 솔루션 열기가 예외 없이 끝났으며, <code>ReadMe.md</code>에 운영 조건 다섯 항목이 적혀 있다.</strong></p>
+  <p class="counts"><span class="pass">통과 2</span><span class="fail">미달 0</span><span class="skip">미확인 0</span></p>
+  <p>정해야 할 것: 아래 "정해야 할 것" 2건(태스크 상태, <code>ReadMe.md</code> 14줄의 예전 버전 예시). <code>V02_01</code>·<code>V02_02</code>가 적은 "정해야 할 것"은 이 보고서에서 다시 적지 않는다.</p>
+  <p>검증 경로: 직접 실행(<code>R02-A37</code>)과 문서 확인(<code>R02-A38</code>)이며 실제 MCP 서버·<code>mcp__</code> 도구 호출이 아니다. 절차 D의 호스트는 <code>CodeSemanticTools</code>를 직접 만들어 <code>FindReferences</code>를 불렀다. <code>ReadMe.md</code>에 적힌 두 "미확인"(서비스 계정으로 실행한 호스트의 <code>PATH</code>, SDK가 설치되지 않은 PC)은 이 확인으로도 달라지지 않았고 그대로 미확인이다.</p>
+</div>
+
+<table class="meta">
+  <tr><th>태스크</th><td>T02_03</td></tr>
+  <tr><th>확인한 날짜</th><td>2026-12-11</td></tr>
+  <tr><th>확인한 커밋</th><td>c3968c0 + 작업 트리(T02_01~T02_03 구현은 아직 커밋되지 않음)</td></tr>
+  <tr><th>차수</th><td>1</td></tr>
+</table>
+
+<h2>판정</h2>
+<table>
+  <tr><th>ID</th><th>기준</th><th>결과</th><th>근거</th></tr>
+  <tr><td>R02-A37</td><td>ToolKit을 NuGet 패키지로 참조한 호스트의 빌드 출력과 프레임워크 종속 <code>dotnet publish</code> 출력에 <code>BuildHost-net472</code>·<code>BuildHost-netcore</code> 폴더가 있고, 그 출력으로 실행한 호스트에서 열기가 예외 없이 끝난다</td><td class="pass">통과</td><td>호스트 빌드 출력(<code>bin/Release/net10.0</code>)과 게시 출력(<code>pub</code>) 모두에 두 폴더가 있었고 파일 수는 <code>BuildHost-net472</code> 15, <code>BuildHost-netcore</code> 6이었다. 빌드 출력의 <code>Host.dll</code>(7)과 다른 폴더에서 돌린 게시 출력의 <code>Host.dll</code>(9)이 모두 종료 코드 0, 같은 JSON(<code>"total":1</code>, <code>P/C.cs</code>의 6줄 23열 <code>M();</code> 한 곳)을 출력했다.</td></tr>
+  <tr><td>R02-A38</td><td><code>ReadMe.md</code>에 <code>PATH</code>의 <code>dotnet</code>, 맞는 .NET SDK, 단일 파일 게시 때 <code>IncludeAllContentForSelfExtract=true</code>가 있고, 서비스 계정 <code>PATH</code>와 SDK가 설치되지 않은 PC의 동작이 "미확인"으로 적혀 있다</td><td class="pass">통과</td><td><code>### 코드 의미 분석 호스트 운영 조건</code>(227줄) 아래 231~235줄의 다섯 항목이 각각 한 줄에 태스크 표의 "찾을 글"을 모두 담고 있었다(줄 번호와 글은 아래 "자세히"). 새로 확인하지 않은 동작 주장과 개인 경로·계정 이름은 찾지 못했다.</td></tr>
+</table>
+
+<h2>정해야 할 것</h2>
+<ul>
+  <li><b>1. 태스크 상태.</b> 수용 기준이 모두 통과했고 처리할 미확인이 없어 규칙(<code>workflow/spec-driven.md</code> 4절)대로 <code>T02_03</code> 상태와 번호 대장을 "끝남"으로 맞췄다. 구현 후 검토는 아직 하지 않았다(맞춤도 그 검토를 거친다). 검토에서 고칠 것이 나오면 끝난 태스크 문서는 고치지 않으므로 새 태스크로 하고 이 태스크를 "이어받음"으로 바꾼다. 검토 전까지 "진행"으로 되돌려 두기를 원하면 알려 달라(<code>V02_01</code>·<code>V02_02</code>는 정해지지 않은 사항이 있어 "진행"으로 두었다가 사용자가 "끝남"으로 정했고, 이 태스크에는 그런 사항이 없다).</li>
+  <li><b>2. <code>ReadMe.md</code> 14줄의 예전 버전 예시.</b> 패키지 참조 예(<code>Version="1.5.0"</code>)가 현재 <code>Version</code>(1.9.0)과 다르다. 이 태스크가 고칠 범위(태스크 "고치지 않는 것")가 아니고 요구사항·수용 기준에도 없어 그대로 두었다. 고칠지는 사용자가 정한다.</li>
+</ul>
+
+<h2>자세히</h2>
+
+<details>
+  <summary><b>R02-A37</b> 절차 D 1~9 (직접 실행)</summary>
+  <p>작업 폴더는 저장소 밖 임시 폴더(<code>%TEMP%</code> 아래 새 폴더)에 만들고 끝난 뒤 지웠다. 전역 패키지 폴더는 건드리지 않았다. 환경: .NET SDK 11.0.100(<code>dotnet --version</code>), Windows 11, nuget.org 접속.</p>
+  <ol>
+    <li><code>dotnet build src/Biz.Bizadm.MCP.ToolKit/Biz.Bizadm.MCP.ToolKit.csproj -c Release --no-incremental</code>: 경고 0개, 오류 0개, 경과 3.83초.</li>
+    <li><code>dotnet pack ... -c Release --no-build -o &lt;작업&gt;/feed</code>: <code>Biz.Bizadm.MCP.ToolKit.1.9.0.nupkg</code>(268,507바이트)와 <code>.snupkg</code>(55,676바이트)가 만들어졌다.</li>
+    <li><code>unzip -p</code>로 본 <code>.nuspec</code>: <code>Microsoft.CodeAnalysis.Workspaces.MSBuild</code> 5.12.0 의존성이 <code>include="All"</code>, 나머지 여섯 의존성(<code>FluentFTP</code>, <code>Microsoft.CodeAnalysis.CSharp</code>, <code>…CSharp.Workspaces</code>, <code>Microsoft.Management.Infrastructure</code>, <code>ModelContextProtocol</code>, <code>NuGet.Versioning</code>)은 <code>exclude="Build,Analyzers"</code>.</li>
+    <li>4·5. 태스크 표의 <code>Host.csproj</code>(<code>RestorePackagesPath</code>를 작업 폴더의 <code>pkgs</code>로), <code>nuget.config</code>(<code>local</code> 원본에서는 <code>Biz.Bizadm.MCP.ToolKit</code>만, 나머지는 nuget.org), <code>Program.cs</code>, 샘플 솔루션(<code>S.slnx</code>, <code>P/P.csproj</code>, <code>P/C.cs</code> 7줄)을 표대로 만들고 <code>dotnet restore &lt;작업&gt;/sol/S.slnx</code>가 성공했다(<code>sol/P/obj/project.assets.json</code> 생성). <code>Program.cs</code>의 이름(<code>CodeSemanticRoot</code>, <code>CodeSemanticTools</code>, <code>FindReferences</code>, <code>WithCodeSemanticTools</code>)은 현재 코드와 일치해 고치지 않았다.</li>
+    <li><code>&lt;작업&gt;/host</code>에서 <code>dotnet build -c Release</code>: 경고 0개, 오류 0개(복원 2.87초, 경과 5.02초). <code>pkgs/biz.bizadm.mcp.toolkit/1.9.0/biz.bizadm.mcp.toolkit.1.9.0.nupkg</code>가 <code>feed</code>의 패키지와 바이트가 같았다(<code>cmp</code>). <code>bin/Release/net10.0</code>에 <code>BuildHost-net472</code>(15개)·<code>BuildHost-netcore</code>(6개).</li>
+    <li><code>dotnet &lt;작업&gt;/host/bin/Release/net10.0/Host.dll &lt;작업의 절대 경로&gt;/sol/S.slnx</code>: 종료 코드 0, 출력 <code>{"total":1,"truncated":false,"files":[{"path":"P/C.cs","references":[{"line":6,"column":23,"text":"public void N() { M(); }"}]}],"excluded":{"outsideRoot":0,"generated":0,"metadata":0}}</code>.</li>
+    <li><code>dotnet publish -c Release -o &lt;작업&gt;/pub</code>(프레임워크 종속, 기본): 성공. <code>pub</code>에 <code>BuildHost-net472</code> 15개, <code>BuildHost-netcore</code> 6개.</li>
+    <li>작업 폴더가 아닌 파일 시스템 루트(<code>/</code>)에서 <code>dotnet &lt;작업&gt;/pub/Host.dll &lt;작업의 절대 경로&gt;/sol/S.slnx</code>: 종료 코드 0, 출력이 7과 같음, 예외 없음.</li>
+    <li><code>&lt;작업&gt;</code>을 지웠다.</li>
+  </ol>
+</details>
+
+<details>
+  <summary><b>R02-A38</b> 절차 R (문서 확인)</summary>
+  <p><code>ReadMe.md</code>에서 소제목 <code>### 코드 의미 분석 호스트 운영 조건</code>이 227줄이고, 그 아래 항목을 <code>grep</code>으로 줄마다 찾아 읽었다.</p>
+  <table>
+    <tr><th>항목</th><th>찾을 글</th><th>줄</th></tr>
+    <tr><td><code>dotnet</code> 찾기</td><td><code>PATH</code>, <code>dotnet</code></td><td>231줄 "서버 프로세스의 <code>PATH</code>에서 <code>dotnet</code>을 찾을 수 있어야 한다. …"</td></tr>
+    <tr><td>SDK</td><td><code>.NET SDK</code></td><td>232줄 "열려는 솔루션에 맞는 .NET SDK가 설치돼 있어야 한다. …"</td></tr>
+    <tr><td>단일 파일 게시</td><td><code>IncludeAllContentForSelfExtract=true</code></td><td>233줄 "… <code>-p:IncludeAllContentForSelfExtract=true</code>를 더해야 한다. …"</td></tr>
+    <tr><td>미확인 1</td><td><code>서비스 계정</code>, <code>PATH</code>, <code>dotnet</code>, <code>미확인</code></td><td>234줄 "미확인: 서비스 계정으로 실행한 호스트의 <code>PATH</code>에서 <code>dotnet</code>을 찾는지는 확인하지 못했다."</td></tr>
+    <tr><td>미확인 2</td><td><code>SDK</code>, <code>설치되지 않은</code>, <code>미확인</code></td><td>235줄 "미확인: .NET SDK가 설치되지 않은 PC에서의 동작은 확인하지 못했다. 설치되지 않은 SDK를 <code>global.json</code>으로 요구하게 흉내 내어서만 확인했다."</td></tr>
+  </table>
+  <p>새 동작 주장 점검: 항목의 동작은 모두 <code>D02_05</code> 전제 표에 "실행"으로 적힌 것(<code>PATH</code>에서 <code>dotnet</code>을 빼면 <code>dotnet.exe</code> 시작 실패, <code>global.json</code>이 요구하는 SDK가 없으면 예외, 단일 파일 게시의 BuildHost 묶임과 <code>IncludeAllContentForSelfExtract=true</code>)이거나 이 보고서 <code>R02-A37</code>이 확인한 것(프레임워크 종속 출력에 두 폴더가 따라옴)이다. 이 확인에서 단일 파일 게시와 <code>PATH</code>·SDK 조건은 다시 돌리지 않았고 <code>D02_05</code>의 기록을 따랐다. 개인 정보 점검: 새 절 10줄에서 사용자 이름·드라이브 경로·계정·주소 형태를 찾는 <code>grep</code>이 아무것도 찾지 못했다. <code>git diff ReadMe.md</code>는 10줄 추가뿐이다.</p>
+</details>
+
+<h2>측정</h2>
+<table>
+  <tr><th>실행</th><th>걸린 시간</th><th>결과</th></tr>
+  <tr><td>절차 D 1: ToolKit <code>dotnet build -c Release --no-incremental</code></td><td>3.83초</td><td>경고 0, 오류 0</td></tr>
+  <tr><td>절차 D 6: 호스트 <code>dotnet build -c Release</code>(복원 2.87초 포함)</td><td>5.02초</td><td>경고 0, 오류 0</td></tr>
+  <tr><td>절차 D 7·9: <code>Host.dll</code> 실행</td><td>측정하지 않음</td><td>둘 다 종료 코드 0, 같은 JSON</td></tr>
+</table>
+
+<h2>확인하지 못한 것</h2>
+<ul>
+  <li>실제 MCP 서버를 거친 호출. 호스트는 <code>CodeSemanticTools</code>를 직접 만들어 불렀다(<code>mcp__</code> 도구 호출 아님).</li>
+  <li><code>ReadMe.md</code>의 두 "미확인": 서비스 계정으로 실행한 호스트의 <code>PATH</code>에서 <code>dotnet</code>을 찾는지, .NET SDK가 설치되지 않은 PC에서의 동작. 이 PC에서 확인할 방법이 없어 "미확인"으로 남는다(<code>R02-R29</code>이 그렇게 적도록 정했다).</li>
+  <li>단일 파일 게시 호스트의 열기, <code>PATH</code>를 뺀 호스트의 열기, <code>global.json</code>의 SDK 부재 열기. 이 확인에서 다시 돌리지 않았고 <code>D02_05</code> 전제 표의 2026-12-10 직접 실행 기록에 기댄다.</li>
+  <li>비Windows 환경, 다른 .NET SDK 버전. SDK 11.0.100과 런타임 <code>net10.0</code>에서만 돌렸다.</li>
+</ul>
+
+<h2>환경과 남긴 것</h2>
+<details>
+  <summary>확인한 환경, 끝난 뒤의 상태</summary>
+  <ul>
+    <li>Windows 11, .NET SDK 11.0.100, 호스트 <code>net10.0</code>, nuget.org 접근으로 호스트의 전이 패키지를 받았다.</li>
+    <li>패키지를 NuGet 서버에 올리지 않았다(푸시 도구를 쓰지 않았다). 전역 패키지 폴더(<code>~/.nuget/packages</code>)는 지우거나 바꾸지 않았다. 패키지는 <code>RestorePackagesPath</code>로 작업 폴더 안에 받았고 같은 버전 id의 nuget.org 패키지는 <code>nuget.config</code>의 원본 매핑으로 피했다.</li>
+    <li>끝난 뒤: 작업 폴더를 지웠다. <code>dotnet</code>·<code>Host</code> 프로세스가 남아 있지 않았다(작업 목록 확인). 작업 목록에 있던 <code>MSBuild.exe</code> 하나는 시작 시각(14:51)이 이 확인보다 앞서 내가 띄운 것이 아니고 건드리지 않았다.</li>
+    <li>구현·시험 코드와 <code>ReadMe.md</code>는 고치지 않았다. 변경한 것은 스펙 폴더의 문서(<code>R02</code> 스펙, <code>D02_05</code> "코드" 절, <code>T02_03</code> 머리말 상태)와 이 보고서다. <code>git add</code>·커밋·push, <code>.git/sdd/</code> 변경은 하지 않았다.</li>
+  </ul>
+</details>
+
+<h2>앞 차수</h2>
+<ul>
+  <li>없음</li>
+</ul>
+
+</body>
+</html>

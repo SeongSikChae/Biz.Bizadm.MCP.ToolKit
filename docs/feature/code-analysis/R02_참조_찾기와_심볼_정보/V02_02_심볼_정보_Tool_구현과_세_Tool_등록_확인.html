@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>V02_02 심볼 정보 Tool 구현과 세 Tool 등록 확인</title>
+<style>
+  body { font-family: "Malgun Gothic", sans-serif; max-width: 960px; margin: 32px auto; padding: 0 16px; color: #1f2933; line-height: 1.6; }
+  h1 { font-size: 22px; margin-bottom: 12px; }
+  h2 { font-size: 16px; margin-top: 32px; border-bottom: 1px solid #d9dee4; padding-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border: 1px solid #d9dee4; padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f5f7; white-space: nowrap; }
+  .pass { color: #0b7a3b; font-weight: 600; white-space: nowrap; }
+  .fail { color: #b42318; font-weight: 600; white-space: nowrap; }
+  .skip { color: #8a6100; font-weight: 600; white-space: nowrap; }
+  .summary { border: 1px solid #d9dee4; border-left: 6px solid #0b7a3b; background: #f7faf8; padding: 12px 16px; margin: 12px 0 20px; }
+  .summary.bad { border-left-color: #b42318; background: #fdf6f5; }
+  .summary.warn { border-left-color: #8a6100; background: #fdfaf2; }
+  .summary p { margin: 4px 0; }
+  .counts span { display: inline-block; margin-right: 16px; }
+  .meta { width: auto; font-size: 13px; color: #52606d; }
+  .meta th, .meta td { border: none; padding: 2px 12px 2px 0; background: none; }
+  details { border: 1px solid #d9dee4; border-radius: 4px; margin: 8px 0; padding: 0 12px; }
+  details[open] { padding-bottom: 8px; }
+  summary { cursor: pointer; padding: 8px 0; font-size: 14px; }
+  summary b { margin-right: 8px; }
+  details p, details li { font-size: 14px; }
+  figure { margin: 12px 0; }
+  figure img { max-width: 100%; border: 1px solid #d9dee4; }
+  figcaption { font-size: 13px; color: #52606d; }
+</style>
+</head>
+<body>
+
+<h1>V02_02 심볼 정보 Tool 구현과 세 Tool 등록 확인</h1>
+
+<div class="summary">
+  <p><strong>이 태스크가 맡은 수용 기준 15개가 모두 통과했고 미달·미확인은 없다. T02_01이 "미확인(심볼 정보 쪽은 T02_02)"으로 둔 다섯 기준(R02-A5·A13·A14·A32·A40)도 두 Tool을 모두 확인해 통과로 판정했다. 다만 구현 보고에 적힌 간헐적 실패 한 건(Info_UnrestoredProject_WarnsWithProjectPath)은 이번에도 재현하지 못했고 원인을 알지 못한다.</strong></p>
+  <p class="counts"><span class="pass">통과 15</span><span class="fail">미달 0</span><span class="skip">미확인 0</span></p>
+  <p>정해야 할 것: 아래 "정해야 할 것" 9건(구현이 고른 동작 7건, 재현하지 못한 간헐적 실패, 태스크 상태)</p>
+  <p>검증 경로: 단위 테스트·직접 실행 확인, 실제 MCP 호출 아님. 모든 확인은 시험 안에서 <code>CodeSemanticTools</code>의 메서드(<code>SymbolInfo</code>·<code>FindReferences</code>)를 직접 부르거나 <code>McpServerTool.ProtocolTool</code>을 읽거나 <code>dotnet</code> 명령을 직접 실행한 것이며, 실제 <code>mcp__</code> 도구 호출로 확인한 것은 없다.</p>
+</div>
+
+<table class="meta">
+  <tr><th>태스크</th><td>T02_02</td></tr>
+  <tr><th>확인한 날짜</th><td>2026-12-11</td></tr>
+  <tr><th>확인한 커밋</th><td>c3968c0 + 작업 트리(T02_01·T02_02 구현은 아직 커밋되지 않음)</td></tr>
+  <tr><th>차수</th><td>1</td></tr>
+</table>
+
+<h2>판정</h2>
+<table>
+  <tr><th>ID</th><th>기준</th><th>결과</th><th>근거</th></tr>
+  <tr><td>R02-A1</td><td>등록한 서버의 Tool 목록에 세 Tool이 있고 힌트가 <code>C02-I2</code>~<code>C02-I4</code>의 값과 같다</td><td class="pass">통과</td><td><code>code_</code>로 시작하는 Tool 이름이 정확히 <code>code_find_references</code>, <code>code_semantic_list_roots</code>, <code>code_symbol_info</code>. 입력 스키마 <code>properties</code>가 각각 (column, limit, line, name, path, root), (없음), (column, line, name, path, root)이고 <code>required</code>가 없으며, 세 Tool의 <code>ReadOnlyHint</code>·<code>IdempotentHint</code> true, <code>DestructiveHint</code>·<code>OpenWorldHint</code> false.</td></tr>
+  <tr><td>R02-A3</td><td>두 등록 메서드를 함께 써도 1단계 세 Tool의 목록·응답이 바뀌지 않는다</td><td class="pass">통과</td><td>함께 등록한 서버의 Tool 이름이 정확히 여섯 개. 1단계 세 Tool의 <code>ProtocolTool</code> JSON이 단독 등록과 같았고, <code>ListRoots()</code>·<code>Outline("a","a.cs")</code>·<code>FindDeclarations("a","A")</code> 응답 문자열도 같았다(MCP 프로토콜 요청을 거친 호출은 아님).</td></tr>
+  <tr><td>R02-A4</td><td><code>WithCodeSemanticTools</code>만 등록하면 이 스펙의 세 Tool만 있다</td><td class="pass">통과</td><td>Tool 이름이 정확히 위 셋이고 <code>code_list_roots</code>·<code>code_outline</code>·<code>code_find_declarations</code>가 없었다.</td></tr>
+  <tr><td>R02-A5</td><td>등록 뒤 첫 호출 전에는 열기가 없고 첫 호출이 연 작업 공간의 결과를 돌려준다(두 Tool)</td><td class="pass">통과</td><td>심볼 정보 쪽: 호출 전 <code>OpenCount</code> 0·<code>IsLoaded</code> false, 호출 뒤 1·true, 응답이 <code>Target(int)</code> 기대 응답과 같았다. 찾기 쪽은 V02_01에서 통과였고 이번 전체 실행에서도 통과했다.</td></tr>
+  <tr><td>R02-A13</td><td>프로젝트 하나가 로딩 실패해도 다른 프로젝트의 결과가 있고 <code>warnings</code>에 실패 진단 메시지가 하나씩 있다(두 Tool)</td><td class="pass">통과</td><td>심볼 정보 쪽: <code>Lib/Api.cs</code> 5줄 23열 응답이 오류 없이 <code>kind</code> <code>Method</code>, 기대 진단 메시지마다 같은 문자열이 정확히 하나, <code>Bad/Bad.csproj</code> 절대 경로 문자열이 하나, 항목 수는 기대 메시지 수 + 1.</td></tr>
+  <tr><td>R02-A14</td><td>열기가 예외로 끝나는 루트와 대상 문서가 없는 루트에서 <code>McpException</code>으로 실패하고 메시지에 루트 이름이 있다(두 Tool)</td><td class="pass">통과</td><td>심볼 정보 쪽: <code>missing</code>·<code>empty</code> 둘 다 정확히 <code>McpException</code>이고 메시지에 루트 이름이 있었으며, <code>missing</code>은 따로 연 작업 공간의 예외 메시지가 그대로 들어 있었다. 공통 오류 시험(R02-A28)의 <code>missing</code>·<code>empty</code> 행에서도 두 Tool 모두 같았다.</td></tr>
+  <tr><td>R02-A24</td><td>소스 형식·메서드 심볼의 <code>kind</code>·<code>typeKind</code>·<code>display</code>·<code>definitions</code>·<code>summary</code>가 <code>C02-I3</code>대로다</td><td class="pass">통과</td><td><code>Target(int)</code> 응답이 기대 JSON과 <code>DeepEquals</code>로 같았고 <code>typeKind</code> 키가 없었다. <code>Api</code> 응답(<code>NamedType</code>·<code>Class</code>·<code>Entry points.</code>)도 같았다. <code>Unused</code>는 <code>kind</code> <code>Method</code>, <code>display</code> <code>Fx.Lib.Api.Unused()</code>, <code>definitions</code> 한 항목(16줄 23열), <code>summary</code> 키 없음.</td></tr>
+  <tr><td>R02-A25</td><td>여러 파일에 나뉜 <code>partial</code> 형식의 <code>definitions</code>에 결과에서 뺀 위치가 아닌 정의가 모두 있고 <code>excluded</code>가 이유별 수와 같다</td><td class="pass">통과</td><td><code>Ctx</code> 응답의 <code>definitions</code>가 차례로 <code>Lib/Ctx.Extra.cs</code> 3:22, <code>Lib/Ctx.cs</code> 6:22 둘, <code>outsideRoot</code> 1, <code>generated</code>가 1 + S2(S2는 따로 연 작업 공간에서 센 소스 생성기 문서 위치 수이고 시험이 1 이상임을 단언), <code>metadata</code> 0, <code>summary</code> 키 없음. S2의 실제 값은 시험이 출력하지 않아 이 보고서에 적지 않는다.</td></tr>
+  <tr><td>R02-A26</td><td>외부 DLL 심볼의 <code>excluded.metadata</code>가 메타데이터 위치 수와 같다</td><td class="pass">통과</td><td><code>Use.cs</code> 14줄 <code>Trim</code> 응답의 <code>excluded.metadata</code>가 따로 센 <code>M</code>과 같았고(<code>M</code> 1 이상을 단언), <code>outsideRoot</code>·<code>generated</code> 0. <code>M</code>의 실제 값은 시험이 출력하지 않는다.</td></tr>
+  <tr><td>R02-A27</td><td>외부 DLL 심볼의 결과에 <code>kind</code>·<code>display</code>가 있고 <code>definitions</code>·<code>summary</code> 키가 없다</td><td class="pass">통과</td><td><code>kind</code> <code>Method</code>, <code>display</code> <code>string.Trim()</code>, 두 키 없음.</td></tr>
+  <tr><td>R02-A28</td><td>공통 오류 표의 조건마다 두 Tool이 <code>McpException</code>으로 실패하고 메시지에 표의 "메시지에 드는 것"이 있다</td><td class="pass">통과</td><td><code>[DynamicData]</code> 34행 모두 info와 find 둘 다 정확히 <code>McpException</code>이고 기대 문자열이 메시지에 있었다(34행은 표의 (1)~(13)을 코드 줄 수와 대조해 센 값).</td></tr>
+  <tr><td>R02-A32</td><td>복원되지 않은 프로젝트가 든 솔루션의 <code>warnings</code>에 그 프로젝트 절대 경로 문자열이 하나 있다(두 Tool)</td><td class="pass">통과</td><td>심볼 정보 쪽: <code>Nr/Use.cs</code> 7줄 <code>Make</code> 선언 응답이 <code>kind</code> <code>Method</code>, <code>warnings</code>가 정확히 1건이고 <code>Nr/Nr.csproj</code> 절대 경로를 담았다. <b>단 이 시험은 구현 때 한 번 실패한 적이 있고(<code>warnings</code> 2건) 이번에 재현하지 못했다. 아래 "정해야 할 것" 8번.</b></td></tr>
+  <tr><td>R02-A40</td><td>로딩 실패·복원 안 된 프로젝트가 없는 루트의 응답에 <code>warnings</code> 키가 없다(두 Tool)</td><td class="pass">통과</td><td>심볼 정보 쪽: <code>Target(int)</code> 응답 최상위에 <code>warnings</code> 키가 없었다.</td></tr>
+  <tr><td>R02-A48</td><td>응답이 50,000자를 넘는 심볼 정보 호출이 <code>McpException</code>으로 실패하고 메시지에 받은 줄과 상한이 있다</td><td class="pass">통과</td><td><code>Big.cs</code> 125줄 <code>Big</code> 호출이 정확히 <code>McpException</code>이고 메시지에 <code>125</code>와 <code>50000</code>이 있었다.</td></tr>
+  <tr><td>R02-A56</td><td>솔루션이 프로젝트 경로를 디스크와 대소문자를 달리 적어도 응답 <code>path</code>가 각 문서 <code>FilePath</code>의 대소문자를 따른다</td><td class="pass">통과</td><td>Windows에서 실행(<code>Assert.Inconclusive</code> 없음, 건너뜀 0). find의 <code>files</code>가 하나이고 <code>path</code>가 <code>proj/Caller.cs</code>, info의 <code>definitions</code>가 하나이고 <code>path</code>가 <code>proj/Sub/Thing.cs</code>(둘 다 <code>Ordinal</code> 일치).</td></tr>
+</table>
+
+<h2>정해야 할 것</h2>
+<p>1~7번은 태스크 위험 2번이 "문서가 정하지 않아 구현이 고르는 동작"으로 남긴 것과 구현 보고(4절)가 적은 선택이다. 정하지 않았고 시험하지 않았다(3·4번은 시험 없음, 코드와 구현 보고를 읽은 것이며 이 보고서에서 실행으로 확인한 것은 아니다). V02_01의 "정해야 할 것"은 다시 적지 않고 <code>V02_01</code>을 가리킨다. V02_01 이후 달라진 것: 위치 해석(<code>CodeLocationResolver.cs</code>)·캐시 코드는 V02_01 확인 뒤 수정되지 않았고(마지막 수정 13:28·13:26, V02_01 확인 13:54 이전), <code>name</code> 후보가 문서 주석 안 식별자 토큰을 보지 않는 동작(V02_01 7번)도 그대로다. V02_01 9번(미확인 다섯 기준과 <code>R02-R4</code>·<code>R11</code>·<code>R12</code>·<code>R25</code>의 처리)은 이번 통과로 해소된다.</p>
+<ul>
+  <li><b>1. <code>summary</code> 안 요소에 <code>cref</code>와 <code>name</code>이 함께 있을 때.</b> 구현은 <code>cref</code> 값을 쓴다(<code>cref</code>가 있으면 <code>name</code>은 보지 않는다).</li>
+  <li><b>2. <code>summary</code> 요소가 둘 이상일 때.</b> 구현은 루트 요소의 직접 자식 가운데 첫 <code>summary</code> 요소만 쓴다.</li>
+  <li><b>3. <code>&lt;inheritdoc/&gt;</code>만 있는 심볼의 <code>summary</code>.</b> <code>GetDocumentationCommentXml()</code>이 펼치지 않은 글을 주므로 <code>summary</code> 키가 없다(시험 없음).</li>
+  <li><b>4. 소스 위치가 없는 심볼(암시 멤버, 네임스페이스 등).</b> <code>Locations</code>가 비면 외부 DLL 심볼이 아니므로 <code>definitions</code>는 빈 배열이다(<code>C02</code>의 글자 그대로의 읽기. 시험 없음).</li>
+  <li><b>5. <code>definitions</code> 세부.</b> <code>Locations</code>에 같은 줄·열이 거듭 있어도 합치지 않고, 위치 종류가 <code>None</code>인 <code>Location</code>은 어디에도 세지 않는다.</li>
+  <li><b>6. 문서 주석 XML을 읽는 방식.</b> <code>XmlReader</code>(<code>DtdProcessing.Prohibit</code>), <code>LoadOptions.PreserveWhitespace</code>로 읽고, DTD가 있어 읽기에 실패하는 입력도 <code>summary</code> 키를 넣지 않는 것으로 처리한다(시험 없음).</li>
+  <li><b>7. 응답 글자 수 오류 메시지 문장.</b> <code>The symbol information for line {줄} exceeds the response limit of 50000 characters.</code> (영어. <code>C02</code> 호환 규칙이 문장 변경을 허용)</li>
+  <li><b>8. 간헐적 실패 한 건.</b> 구현 보고에 따르면 <code>CodeSemantic</code> 전체를 처음 돌릴 때 <code>Info_UnrestoredProject_WarnsWithProjectPath</code>가 한 번 실패했다(<code>warnings</code>가 1건이어야 하는데 2건). 그때 항목 내용은 출력되지 않아 둘째 경고가 무엇인지 아무도 모른다. 그 뒤 구현 쪽이 11번 넘게 돌려도, 이번에 내가 다섯 번 돌려도(단독 1, 전체 시험 안 1, 세 프로세스 동시 3) 재현되지 않았다. 코드를 읽으면 <code>warnings</code>는 열기 때 <code>WorkspaceFailed</code>의 <code>Failure</code> 메시지와 프로젝트별 "복원되지 않음" 문장으로만 만들어지므로, 둘째 경고는 열기 중에 <code>Failure</code> 진단이 한 번 더 난 경우로 보이나 확인하지 못했다(추측). 시험은 이제 실패하면 <code>warnings</code> JSON 전체를 메시지로 낸다(<code>Info_</code>·<code>Find_UnrestoredProject_WarnsWithProjectPath</code> 단언 메시지, 기대 값은 그대로). 원인을 모르는 채 통과로 판정했으므로 이 통과를 "경합이 없다"는 근거로 쓰지 않는다. 사용자가 정할 것: (가) 이 상태로 통과로 두고 다시 실패하면 그 메시지를 보고 처리한다, (나) 원인을 찾을 때까지 <code>R02-R25</code>를 반영에서 승인으로 되돌리고 <code>R02-A32</code>의 최신 검증을 비운다(이 보고서를 쓰면서 규칙대로 반영으로 맞추어 두었다).</li>
+  <li><b>9. 태스크 상태.</b> 수용 기준은 모두 통과했고 미확인이 없지만 8번이 정해지지 않았고 구현 후 검토도 아직 하지 않았다. 그래서 T02_02 상태를 "끝남"이 아니라 "진행"으로 두었다. 8번 (가)를 고르고 구현 후 검토를 거치면 "끝남"으로 바꾼다.</li>
+</ul>
+
+<h2>자세히</h2>
+
+<details>
+  <summary><b>절차 B</b> 빌드 경고 0·오류 0</summary>
+  <p>저장소 루트에서 <code>dotnet build Biz.Bizadm.MCP.ToolKit.slnx --no-incremental --nologo</code>를 실행했다. "경고 0개, 오류 0개", 경과 시간 3.90초였다.</p>
+</details>
+<details>
+  <summary><b>절차 U</b> CodeSemantic 시험 전체</summary>
+  <p><code>dotnet test tests/Biz.Bizadm.MCP.ToolKit.Tests/Biz.Bizadm.MCP.ToolKit.Tests.csproj --no-build --filter "FullyQualifiedName~Biz.Bizadm.MCP.ToolKit.Tests.CodeSemantic"</code>: 전체 129, 통과 129, 실패 0, 건너뜀 0, 시험 기간 1분 42초(명령 전체 1분 49초). trx에서 <code>Passed</code> 129건을 확인했고, 129 = T02_01의 78 + 새 51(등록 3, 심볼 정보 8, 공통 오류 34행, 공통 동작 6행)이다. T02_01의 78개가 모두 다시 통과했으므로 V02_01의 통과 40개 기준은 그대로 통과다(T02_01이 끝난 뒤 <code>CodeFindReferencesTests.cs</code>·<code>CodeSemanticFixtures.cs</code>·<code>CodeSemanticTestSupport.cs</code>·<code>CodeSemanticRegistrationTests.cs</code>가 고쳐졌지만, 읽어 본 범위에서 단언을 느슨하게 바꾼 곳은 없었다. <code>Find_UnrestoredProject_WarnsWithProjectPath</code>의 <code>warnings</code> 단언 메시지에 JSON이 더해진 것만 확인했다).</p>
+</details>
+<details>
+  <summary><b>전체 시험</b></summary>
+  <p><code>dotnet test tests/Biz.Bizadm.MCP.ToolKit.Tests/Biz.Bizadm.MCP.ToolKit.Tests.csproj --no-build</code>: 전체 1152, 통과 1140, 건너뜀 12, 실패 0, 기간 55초. 건너뜀 12는 기존 비Windows 시험(<code>CreatePartition_NonWindows_Throws</code> 등)이며 V02_01과 같은 수다. 시험이 끝난 뒤 BuildHost 프로세스 0개.</p>
+</details>
+<details>
+  <summary><b>간헐적 실패 재현 시도</b></summary>
+  <p><code>CodeSemantic</code> 시험을 다섯 번 돌렸다: 단독 한 번(129 통과), 전체 시험 안에서 한 번(1152 중 통과 1140·건너뜀 12), 같은 명령을 세 프로세스로 동시에 한 번(각 129 통과, 각 2분 28초·2분 12초·2분 34초). 그러므로 <code>Info_UnrestoredProject_WarnsWithProjectPath</code>와 <code>Find_UnrestoredProject_WarnsWithProjectPath</code>는 각각 다섯 번 실행되어 모두 통과했다. 재현하지 못했다.</p>
+</details>
+<details>
+  <summary><b>시험 기대 값 대조</b> 태스크 표·스펙·계약과 견줌</summary>
+  <p>새 시험 클래스(<code>CodeSymbolInfoTests</code>, <code>CodeSemanticErrorTests</code>, <code>CodeSemanticSharedBehaviorTests</code>, <code>CodeSemanticRegistrationTests</code>의 새 시험 셋)와 시험 입력(<code>CodeSemanticFixtures</code>의 FX-Stray·FX-Case·FX-Doc, <code>ExpectedTargetInfo</code>)을 태스크 표와 견주어 읽었다. 표가 정한 기대 값(줄·열, 응답 JSON, <code>excluded</code> 수, 오류 메시지에 드는 문자열, 34개 오류 행)이 그대로 단언되어 있고 구현에 맞춰 느슨하게 바꾼 곳은 찾지 못했다. 표와 글자 그대로가 아닌 곳: (1) <code>R02-A28</code>은 표가 루트마다 따로 폴더를 두라고 한 것을 한 서버·여섯 폴더를 <code>[ClassInitialize]</code>로 한 번 만들어 모든 행이 공유한다(행마다 오류 한 가지만 일으키므로 결과가 같다). (2) <code>R02-A3</code>는 표의 "ProtocolTool JSON 비교"를 <code>McpJsonUtilities.DefaultOptions</code>로 직렬화해 견준다. 표가 직렬화 방법을 정하지 않았다.</p>
+</details>
+<details>
+  <summary><b>R02-A1·A3·A4</b> 등록</summary>
+  <p>대상: <code>CodeSemanticRegistrationTests#WithCodeSemanticTools_RegistersThreeToolsWithSchemaAndHints</code>, <code>#BothRegistrations_KeepCodeAnalysisToolsUnchanged</code>, <code>#OnlySemanticRegistration_HasOnlySemanticTools</code>. 모두 통과. MCP 프로토콜 요청을 거치는 호출은 시험하지 않았다(태스크 위험 3번).</p>
+</details>
+<details>
+  <summary><b>R02-A24~A27·A48·A56</b> 심볼 정보 응답</summary>
+  <p>대상: <code>CodeSymbolInfoTests#Info_SourceMethodAndType_MatchDefinition</code>, <code>#Info_PartialTypeAcrossFiles_ListsOnlyKeptDefinitions</code>, <code>#Info_ExternalDllSymbol_CountsMetadataLocations</code>, <code>#Info_ExternalDllSymbol_OmitsDefinitionsAndSummary</code>, <code>#Info_ResponseOver50000Chars_Throws</code>, <code>#CaseDifferentSolutionPaths_ResponsePathsFollowFilePath</code>. 보조 시험 <code>#Info_SummaryWhitespaceAndElementsAreFlattened</code>(<code>summary</code>가 <code>Uses x, p and T:System.String.</code>)와 <code>#Info_MalformedDocComment_OmitsSummaryAndKeepsRest</code>(깨진 문서 주석: <code>Less</code> 6줄 24열, <code>kind</code> <code>Method</code>, <code>display</code> <code>Fx.Doc.Broken.Less(int, int)</code>, <code>summary</code> 키 없음)도 통과.</p>
+</details>
+<details>
+  <summary><b>R02-A28</b> 공통 오류 표</summary>
+  <p>대상: <code>CodeSemanticErrorTests#Tools_FailWithMcpExceptionAndExpectedMessage</code>, 34행(trx에서 34건 <code>Passed</code>). 행마다 <code>code_symbol_info</code>와 <code>code_find_references</code> 둘 다 정확히 <code>McpException</code>을 던졌고 기대 문자열이 메시지에 있었다.</p>
+</details>
+<details>
+  <summary><b>R02-A5·A13·A14·A32·A40</b> 공통 동작(심볼 정보 쪽)</summary>
+  <p>대상: <code>CodeSemanticSharedBehaviorTests#Info_FirstCallOpensWorkspace_NotBefore</code>, <code>#Info_ProjectLoadFailure_ReturnsAndWarns</code>, <code>#Info_OpenFailure_ThrowsWithRootName</code>(2행), <code>#Info_UnrestoredProject_WarnsWithProjectPath</code>, <code>#Info_NoWarnings_OmitsWarningsKey</code>. 모두 통과. 찾기 쪽 다섯 시험은 T02_01의 시험이 이번 실행에서도 통과했다.</p>
+</details>
+
+<h2>측정</h2>
+<table>
+  <tr><th>실행</th><th>걸린 시간</th><th>결과</th></tr>
+  <tr><td>절차 B <code>--no-incremental</code></td><td>3.90초</td><td>경고 0, 오류 0</td></tr>
+  <tr><td>절차 U: <code>CodeSemantic</code> 시험 129개(병렬, 단독 실행)</td><td>1분 42초</td><td>통과 129, 실패 0, 건너뜀 0</td></tr>
+  <tr><td>전체 시험 1152개</td><td>55초</td><td>통과 1140, 건너뜀 12, 실패 0</td></tr>
+  <tr><td>절차 U 세 프로세스 동시(재현 시도)</td><td>2분 12초~2분 34초</td><td>각각 통과 129, 실패 0</td></tr>
+</table>
+
+<h2>확인하지 못한 것</h2>
+<ul>
+  <li>실제 MCP 호출(<code>mcp__</code> 도구) 확인은 없다. <code>R02-A1</code>·<code>R02-A3</code>은 <code>McpServerTool.ProtocolTool</code>과 메서드 직접 호출로만 확인했다.</li>
+  <li>간헐적 실패 한 건의 원인(8번). 재현하지 못했다.</li>
+  <li>비Windows 파일 시스템, 큰 솔루션에서의 동작·시간, 단일 파일 게시·서비스 계정 실행(<code>R02-A37</code>·<code>R02-A38</code>은 T02_03 몫).</li>
+  <li>S2·<code>M</code>(소스 생성기 위치 수, 외부 DLL 위치 수)의 실제 값. 시험이 1 이상임과 응답과의 일치만 단언한다.</li>
+</ul>
+
+<h2>환경과 남긴 것</h2>
+<details>
+  <summary>확인한 환경, 끝난 뒤의 상태</summary>
+  <ul>
+    <li>Windows 11, .NET SDK 11.0.100, <code>net10.0</code> 시험 프로젝트. nuget.org 접근으로 복원이 필요한 시험이 모두 통과했다.</li>
+    <li>끝난 뒤 <code>%TEMP%</code>의 <code>code-semantic-*</code> 폴더 0개, BuildHost 프로세스 0개, 내가 띄운 시험 프로세스 없음.</li>
+    <li>구현 코드·시험 코드는 고치지 않았다. 변경한 것은 스펙 폴더의 문서(R02, C02, D02_01·D02_03·D02_04·D02_06)와 이 보고서이다.</li>
+    <li>시험 결과 파일(trx)과 로그는 스크래치 폴더에만 두었고 저장소에는 넣지 않았다.</li>
+  </ul>
+</details>
+
+<h2>앞 차수</h2>
+<ul>
+  <li>없음</li>
+</ul>
+
+</body>
+</html>
